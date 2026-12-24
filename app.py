@@ -345,6 +345,9 @@ if st.session_state.get("show_result") and "result" in st.session_state:
                  "。保持規律作息和適量運動。")
 
     try:
+        if st.button("關閉", key="close_result", use_container_width=True):
+            st.session_state["show_result"] = False
+            st.rerun()
         st.download_button("下載 PDF", make_pdf("八字個人分析", sub_line, pdf_sections),
                            file_name="bazi-personal-analysis.pdf",
                            mime="application/pdf", use_container_width=True)
@@ -454,6 +457,9 @@ def show_fortune(offset, word, title, dl_key):
             with st.container(border=True):
                 st.markdown(f"**{t}**"); st.write(text)
         try:
+            if st.button("關閉", key=f"close_{dl_key}", use_container_width=True):
+                st.session_state["show_year" if offset == 0 else "show_next_year"] = False
+                st.rerun()
             st.download_button("下載 PDF", make_pdf(title, sub_y, year_sections),
                                file_name=f"bazi-{dl_key}.pdf",
                                mime="application/pdf", use_container_width=True,
