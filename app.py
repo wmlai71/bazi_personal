@@ -171,21 +171,30 @@ if overlap:
 
 if st.button("開始個人分析", type="primary", use_container_width=True,
              disabled=bool(bad or overlap)):
-    st.session_state["show_result"] = not st.session_state.get("show_result", False)
+    _open = not st.session_state.get("show_result", False)
+    st.session_state["show_year"] = False
+    st.session_state["show_next_year"] = False
+    st.session_state["show_result"] = _open
     if st.session_state["show_result"]:
         st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
                                           fav=list(fav), avoid=list(avoid), luck=list(luck))
 
 if st.button("本年運程", type="primary", use_container_width=True,
              disabled=bool(bad or overlap)):
-    st.session_state["show_year"] = not st.session_state.get("show_year", False)
+    _open = not st.session_state.get("show_year", False)
+    st.session_state["show_result"] = False
+    st.session_state["show_next_year"] = False
+    st.session_state["show_year"] = _open
     if st.session_state["show_year"]:
         st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
                                           fav=list(fav), avoid=list(avoid), luck=list(luck))
 
 if st.button("明年運程", type="primary", use_container_width=True,
              disabled=bool(bad or overlap)):
-    st.session_state["show_next_year"] = not st.session_state.get("show_next_year", False)
+    _open = not st.session_state.get("show_next_year", False)
+    st.session_state["show_result"] = False
+    st.session_state["show_year"] = False
+    st.session_state["show_next_year"] = _open
     if st.session_state["show_next_year"]:
         st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
                                           fav=list(fav), avoid=list(avoid), luck=list(luck))
@@ -345,7 +354,7 @@ if st.session_state.get("show_result") and "result" in st.session_state:
                  "。保持規律作息和適量運動。")
 
     try:
-        if st.button("關閉", key="close_result", use_container_width=True):
+        if st.button("關閉", key="close_result", type="primary", use_container_width=True):
             st.session_state["show_result"] = False
             st.rerun()
         st.download_button("下載 PDF", make_pdf("八字個人分析", sub_line, pdf_sections),
@@ -457,7 +466,7 @@ def show_fortune(offset, word, title, dl_key):
             with st.container(border=True):
                 st.markdown(f"**{t}**"); st.write(text)
         try:
-            if st.button("關閉", key=f"close_{dl_key}", use_container_width=True):
+            if st.button("關閉", key=f"close_{dl_key}", type="primary", use_container_width=True):
                 st.session_state["show_year" if offset == 0 else "show_next_year"] = False
                 st.rerun()
             st.download_button("下載 PDF", make_pdf(title, sub_y, year_sections),
