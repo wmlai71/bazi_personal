@@ -399,7 +399,27 @@ def show_fortune(offset, word, title, dl_key):
         if ybranch == huagai: stars.append("華蓋（吉）")
         if ybranch in kongwang: stars.append("空亡（凶）")
         if ybranch == yangren: stars.append("羊刃（凶）")
-        shensha.insert(0, f"{word}吉凶星：" + ("、".join(stars) if stars else f"{word}沒有特別吉凶星，運勢平穩。"))
+
+        suijun = [("太歲（凶）", "劍鋒（凶）", "伏屍（凶）"),
+                  ("太陽（吉）", "天空（凶）", "晦氣（凶）"),
+                  ("喪門（凶）", "地喪（凶）"),
+                  ("太陰（吉）", "勾絞（凶）", "貫索（凶）"),
+                  ("官符（凶）", "五鬼（凶）", "三台（吉）", "指背（凶）", "天哭（凶）"),
+                  ("死符（凶）", "小耗（凶）", "月德（吉）"),
+                  ("歲破（凶）", "大耗（凶）"),
+                  ("龍德（吉）", "紫微（吉）", "天厄（凶）"),
+                  ("白虎（凶）", "天雄（凶）", "飛廉（凶）"),
+                  ("福德（吉）", "天德（吉）", "卷舌（凶）"),
+                  ("天狗（凶）", "吊客（凶）", "八座（吉）"),
+                  ("病符（凶）", "陌越（凶）")]
+        offset = (BRANCHES.index(pillars[1]) - BRANCHES.index(ybranch)) % 12
+        zodiac_stars = list(suijun[offset])
+        year_tianyi = {"甲":"丑未","戊":"丑未","庚":"丑未","乙":"子申","己":"子申",
+                       "丙":"亥酉","丁":"亥酉","壬":"卯巳","癸":"卯巳","辛":"寅午"}[ystem]
+        if pillars[1] in year_tianyi:
+            zodiac_stars.insert(0, "天乙貴人（吉）")
+        shensha.insert(0, f"生肖吉凶星（屬{ZODIAC[pillars[1]]}）：" + "、".join(zodiac_stars))
+        shensha.insert(1, f"八字吉凶星：" + ("、".join(stars) if stars else f"{word}沒有特別吉凶星，運勢平穩。"))
         year_sections.append((f"{word}吉凶提示", "\n\n".join(shensha)))
         for t, text in year_sections:
             with st.container(border=True):
