@@ -42,7 +42,7 @@ st.markdown(
     "<style>h1{white-space:nowrap;font-size:1.7rem!important}"
     "[data-testid='stHorizontalBlock']{flex-wrap:nowrap!important}"
     "[data-testid='stHorizontalBlock']>[data-testid='stColumn']{min-width:0!important}"
-    "div[data-baseweb='popover'] ul{max-height:14vh!important}"
+    "div[data-baseweb='popover'] ul{max-height:10vh!important}"
     "div[data-baseweb='popover'] li{padding-top:2px!important;padding-bottom:2px!important}"
     "</style>", unsafe_allow_html=True)
 try:
