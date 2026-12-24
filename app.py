@@ -196,9 +196,14 @@ if st.session_state.get("show_result") and "result" in st.session_state:
                      f"食物：{join_info(avoid,'food')}")
     with st.container(border=True):
         st.markdown("**人緣**")
-        sanhe = "、".join(ZODIAC[b] for b in SANHE[pillars[5]])
+        sanhe = "、".join(ZODIAC[b] for b in SANHE[pillars[1]])
+        sanhe_el = {"寅":"火","午":"火","戌":"火","申":"水","子":"水","辰":"水","巳":"金","酉":"金","丑":"金","亥":"木","卯":"木","未":"木"}[pillars[1]]
+        sanhe_note = (f"生肖屬{sanhe}的人與年支{pillars[1]}三合{sanhe_el}局，"
+                      + ("合出喜用，合作較順。" if sanhe_el in fav else
+                         "但合出的是忌神，相處投契，合作反而要保守。" if sanhe_el in avoid else
+                         "相處較投契。"))
         st.write(f"喜{''.join(fav) or '未輸入'}，屬{'、'.join(fav) or '未輸入'}的人較合得來，能互相扶持；"
-                 f"生肖屬{sanhe}的人與日支{pillars[5]}相合，合作較順。"
+                 + sanhe_note
                  + (f"屬{'、'.join(avoid)}的人較容易有磨擦，合作要講明分工。" if avoid else ""))
     with st.container(border=True):
         st.markdown("**事業財運**")
