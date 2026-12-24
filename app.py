@@ -71,7 +71,7 @@ except Exception:
 
 st.title("八字個人分析")
 st.markdown(
-    "**1.** 先前往排盤網站，輸入出生農曆或西曆查詢八字。性別要選正確，會影響大運。\n\n"
+    "**1.** 先前往排盤網站，輸入出生農曆或西曆查詢八字。性別要選正確，會影響大運。在網站結果找四柱，另在「基本」內找身強／身弱、喜用神、忌神，和在「大運」內找出對應現行大運，記下之後返回本頁輸入。\n\n"
     "**2.** 查詢後關閉該頁面，返回本頁，按照結果輸入：四柱八個字、身旺／身弱、"
     "喜用／忌神、現行大運（可不輸入）。\n\n"
     "**3.** 按「開始個人分析」。"
@@ -147,6 +147,41 @@ if st.button("開始個人分析", type="primary", use_container_width=True,
         st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
                                           fav=list(fav), avoid=list(avoid), luck=list(luck))
 
+if st.button("本年運程", type="primary", use_container_width=True,
+             disabled=bool(bad or overlap)):
+    st.session_state["show_year"] = not st.session_state.get("show_year", False)
+    if st.session_state["show_year"]:
+        st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
+                                          fav=list(fav), avoid=list(avoid), luck=list(luck))
+
+def make_pdf(title, sub, sections):
+    import io
+    from PIL import Image, ImageDraw, ImageFont
+    Wd, Hd = 1240, 1754
+    img = Image.new("RGB", (Wd, Hd), "white"); d = ImageDraw.Draw(img)
+    ft = ImageFont.truetype("font_bold.ttf", 56)
+    fh = ImageFont.truetype("font_bold.ttf", 32)
+    fb = ImageFont.truetype("font.ttf", 25)
+    d.rectangle([0, 0, Wd, 130], fill=(176, 58, 46))
+    d.text((Wd//2, 65), title, font=ft, fill="white", anchor="mm")
+    y = 165
+    d.text((Wd//2, y), sub, font=fb, fill=(90,90,90), anchor="mm"); y += 60
+    for t, text in sections:
+        d.text((70, y), t, font=fh, fill=(176,58,46)); y += 44
+        for para in text.split("\n"):
+            if not para:
+                y += 18; continue
+            line = ""
+            for ch in para:
+                if d.textlength(line + ch, font=fb) > Wd - 140 and line:
+                    d.text((70, y), line, font=fb, fill=(40,40,40)); y += 34; line = ch
+                else:
+                    line += ch
+            d.text((70, y), line, font=fb, fill=(40,40,40)); y += 34
+        y += 16
+    buf = io.BytesIO(); img.save(buf, "PDF", resolution=150)
+    return buf.getvalue()
+
 if st.session_state.get("show_result") and "result" in st.session_state:
     r = st.session_state["result"]
     pillars, strength, fav, avoid, luck = r["pillars"], r["strength"], r["fav"], r["avoid"], r["luck"]
@@ -154,8 +189,9 @@ if st.session_state.get("show_result") and "result" in st.session_state:
     today = datetime.now(ZoneInfo("Asia/Hong_Kong")).date()
     year = today.year - (1 if (today.month, today.day) < (2, 4) else 0)
     ystem, ybranch = STEMS[(year - 4) % 10], BRANCHES[(year - 4) % 12]
-    st.caption(f"日主{pillars[4]}{day_el} · {strength} · 喜{''.join(fav) or '未輸入'} · "
-               f"忌{''.join(avoid) or '未輸入'}" + (f" · 大運{''.join(luck)}" if all(luck) else ""))
+    sub_line = (f"日主{pillars[4]}{day_el} · {strength} · 喜{''.join(fav) or '未輸入'} · "
+                f"忌{''.join(avoid) or '未輸入'}" + (f" · 大運{''.join(luck)}" if all(luck) else ""))
+    st.caption(sub_line)
 
     pdf_sections = []
     def W(title, text):
@@ -169,6 +205,42 @@ if st.session_state.get("show_result") and "result" in st.session_state:
                  "身弱": "身弱，思慮較多、容易疲累，不喜歡硬碰硬，適合借力做事。",
                  "中和": "身中和，進退較平衡。"}[strength]
         W("性格", DAYMASTER[pillars[4]] + extra)
+
+    with st.container(border=True):
+        st.markdown("**五行份量**")
+        counts = {e: 0 for e in ELS}
+        for q in range(4):
+            counts[STEM_EL[pillars[q*2]]] += 1
+            counts[BRANCH_EL[pillars[q*2+1]]] += 1
+        most = max(counts, key=counts.get)
+        missing = [e for e in ELS if counts[e] == 0]
+        W("五行份量", "　".join(f"{e} {counts[e]}" for e in ELS) + "\n"
+          + f"{most}偏多" + (f"、{'、'.join(missing)}欠缺" if missing else "")
+          + (f"，喜{''.join(fav)}幫身。" if fav else "。"))
+    with st.container(border=True):
+        st.markdown("**十神分析**")
+        def ten_god(stem):
+            d, s = ELS.index(day_el), ELS.index(STEM_EL[stem])
+            same = STEMS.index(pillars[4]) % 2 == STEMS.index(stem) % 2
+            off = (s - d) % 5
+            return {0: "比肩" if same else "劫財", 1: "食神" if same else "傷官",
+                    2: "偏財" if same else "正財", 3: "七殺" if same else "正官",
+                    4: "偏印" if same else "正印"}[off]
+        gods = [ten_god(pillars[q*2]) for q in (0, 1, 3)]
+        notes = []
+        if any(g in ("正財", "偏財") for g in gods):
+            notes.append("財星透干，重視收入和實際成果")
+        if any(g in ("正官", "七殺") for g in gods):
+            notes.append("官殺透干，重視名譽和責任，工作壓力較大")
+        if any(g in ("正印", "偏印") for g in gods):
+            notes.append("印星透干，學習力強，有貴人扶持")
+        else:
+            notes.append("印星不透，要靠自己和朋友扶持")
+        if any(g in ("食神", "傷官") for g in gods):
+            notes.append("食傷透干，適合靠技術和口才賺錢")
+        if any(g in ("比肩", "劫財") for g in gods):
+            notes.append("比劫透干，朋友多，但合作要講明分工")
+        W("十神分析", "、".join(gods) + "透干。" + "；".join(notes) + "。")
     with st.container(border=True):
         st.markdown("**本年大運**")
         parts = []
@@ -231,41 +303,99 @@ if st.session_state.get("show_result") and "result" in st.session_state:
                  "。保持規律作息和適量運動。")
 
     try:
-        import io
-        from PIL import Image, ImageDraw, ImageFont
-        Wd, Hd = 1240, 1754
-        img = Image.new("RGB", (Wd, Hd), "white")
-        d = ImageDraw.Draw(img)
-        ft = ImageFont.truetype("font_bold.ttf", 56)
-        fh = ImageFont.truetype("font_bold.ttf", 32)
-        fb = ImageFont.truetype("font.ttf", 27)
-        d.rectangle([0, 0, Wd, 130], fill=(176, 58, 46))
-        d.text((Wd//2, 65), "八字個人分析", font=ft, fill="white", anchor="mm")
-        y = 165
-        sub = f"日主{pillars[4]}{day_el} · {strength} · 喜{''.join(fav)} · 忌{''.join(avoid)}" + (f" · 大運{''.join(luck)}" if all(luck) else "")
-        d.text((Wd//2, y), sub, font=fb, fill=(90,90,90), anchor="mm"); y += 60
-        def wrap(text, font, maxw):
-            lines = []
-            for para in text.split("\n"):
-                if not para:
-                    lines.append(""); continue
-                line = ""
-                for ch in para:
-                    if d.textlength(line + ch, font=font) > maxw and line:
-                        lines.append(line); line = ch
-                    else:
-                        line += ch
-                lines.append(line)
-            return lines
-        for title, text in pdf_sections:
-            d.text((70, y), title, font=fh, fill=(176,58,46)); y += 44
-            for line in wrap(text, fb, Wd - 140):
-                d.text((70, y), line, font=fb, fill=(40,40,40)); y += 37
-            y += 16
-        buf = io.BytesIO(); img.save(buf, "PDF", resolution=150)
-        st.download_button("下載 PDF", buf.getvalue(),
+        st.download_button("下載 PDF", make_pdf("八字個人分析", sub_line, pdf_sections),
                            file_name="bazi-personal-analysis.pdf",
                            mime="application/pdf", use_container_width=True)
     except Exception:
         st.caption("PDF 生成失敗，請稍後再試。")
     st.caption("以上分析按輸入的四柱、身強弱和喜忌推算，只供參考。")
+
+if st.session_state.get("show_year") and "result" in st.session_state:
+    r = st.session_state["result"]
+    pillars, strength, fav, avoid, luck = r["pillars"], r["strength"], r["fav"], r["avoid"], r["luck"]
+    day_el = STEM_EL[pillars[4]]
+    today = datetime.now(ZoneInfo("Asia/Hong_Kong")).date()
+    year = today.year - (1 if (today.month, today.day) < (2, 4) else 0)
+    ystem, ybranch = STEMS[(year - 4) % 10], BRANCHES[(year - 4) % 12]
+    yels = [STEM_EL[ystem], BRANCH_EL[ybranch]]
+    ygood = [e for e in yels if e in fav]
+    ybad = [e for e in yels if e in avoid]
+    clash = {"子":"午","午":"子","丑":"未","未":"丑","寅":"申","申":"寅",
+             "卯":"酉","酉":"卯","辰":"戌","戌":"辰","巳":"亥","亥":"巳"}
+    clashed = [labels[q] for q in range(4) if clash[pillars[q*2+1]] == ybranch]
+    st.markdown("### 本年運程")
+    sub_y = (f"{ystem}{ybranch}流年 · 日主{pillars[4]}{day_el}{strength}"
+             + (f" · 大運{''.join(luck)}" if all(luck) else ""))
+    st.caption(sub_y)
+    if ygood and not ybad:
+        overall = (f"{ystem}{ybranch}流年，{''.join(dict.fromkeys(ygood))}旺幫身，"
+                   "今年運勢較順，適合主動爭取、拓展事業。")
+    elif ybad and not ygood:
+        overall = (f"{ystem}{ybranch}流年，{''.join(dict.fromkeys(ybad))}為忌，"
+                   "今年宜保守穩守，重要決定三思，避免冒險。")
+    else:
+        overall = f"{ystem}{ybranch}流年，運勢平穩，宜按部就班，穩中求進。"
+    if clashed:
+        overall += f"流年{ybranch}沖{'、'.join(clashed)}，該方面今年變化較多，要留意。"
+    wealth_el = ELS[(ELS.index(day_el) + 2) % 5]
+    if wealth_el in fav:
+        wealth = "財星屬喜用，今年財運較有起色，投資和副業可以把握，但見好就收。"
+    elif strength == "身弱":
+        wealth = "身弱財旺，今年忌貪大借貸，適合穩定收入，投資量力而為。"
+    else:
+        wealth = "今年財運平穩，適合穩健理財，不宜投機冒險。"
+    career = ("工作表現較受肯定，適合爭取升職或拓展業務。" if ygood and not ybad else
+              "工作宜穩守本分，避免與上司同事衝突。" if ybad and not ygood else
+              "工作按部就班，做好本分會有回報。")
+    sanhe = "、".join(ZODIAC[b] for b in SANHE[pillars[1]])
+    love = (f"感情人緣平穩；生肖屬{sanhe}的人今年幫到手。"
+            if "日柱" not in clashed else
+            "流年沖日支夫妻宮，感情今年變化較多，要多溝通包容。")
+    health = ("留意" + "；".join(EL_INFO[e]["health"] for e in (avoid or [day_el]))
+              + "。保持規律作息，避免熬夜。")
+    month_branches = {"木":"寅、卯月","火":"巳、午月","土":"辰、戌、丑、未月",
+                      "金":"申、酉月","水":"亥、子月"}
+    good_months = "、".join(month_branches[e] for e in fav) or "未輸入"
+    bad_months = "、".join(month_branches[e] for e in avoid) or "未輸入"
+    months = f"較順月份：{good_months}。較弱月份：{bad_months}，重要決定避開。"
+    year_sections = [("整體", overall), ("財運", wealth), ("事業", career),
+                     ("感情人緣", love), ("健康", health), ("留意月份", months)]
+
+    tianyi = {"甲":"丑未","戊":"丑未","庚":"丑未","乙":"子申","己":"子申",
+              "丙":"亥酉","丁":"亥酉","壬":"卯巳","癸":"卯巳","辛":"寅午"}[pillars[4]]
+    group = next(g for g in ("申子辰","寅午戌","巳酉丑","亥卯未") if pillars[1] in g)
+    taohua = {"申子辰":"酉","寅午戌":"卯","巳酉丑":"午","亥卯未":"子"}[group]
+    yima = {"申子辰":"寅","寅午戌":"申","巳酉丑":"亥","亥卯未":"巳"}[group]
+    huagai = {"申子辰":"辰","寅午戌":"戌","巳酉丑":"丑","亥卯未":"未"}[group]
+    yangren = {"甲":"卯","乙":"寅","丙":"午","丁":"巳","戊":"午",
+               "己":"巳","庚":"酉","辛":"申","壬":"子","癸":"亥"}[pillars[4]]
+    idx60 = next(i for i in range(60) if STEMS[i % 10] == pillars[4] and BRANCHES[i % 12] == pillars[5])
+    kongwang = "".join(BRANCHES[(idx60 // 10 * 10 + 10 + k) % 12] for k in (0, 1))
+    shensha = []
+    shensha.append(f"貴人：屬{'、'.join(ZODIAC[b] for b in tianyi)}的人是你的貴人，"
+                   + ("今年容易遇到貴人幫助。" if ybranch in tianyi else "今年貴人運平平，有事可找屬這些生肖的人幫助。"))
+    shensha.append("感情人緣：" + ("今年桃花旺，容易吸引別人，也要小心爛桃花。" if ybranch == taohua else "今年桃花平穩，感情沒有大起大落。"))
+    shensha.append("走動變化：" + ("今年多走動，適合轉工、搬屋或到外地發展。" if ybranch == yima else "今年走動不多，適合安定下來。"))
+    shensha.append("才華：" + ("今年才華容易被人看見，適合進修、創作和表現自己。" if ybranch == huagai else "今年才華宜低調累積，不用急於表現。"))
+    shensha.append("計劃變數：" + ("今年計劃容易有變數，重要事情要留後備方案。" if ybranch in kongwang else "今年計劃較容易落實，沒有大變數。"))
+    shensha.append("情緒／意外：" + ("今年脾氣較急，留意交通安全，避免與人衝突。" if ybranch == yangren else "今年情緒和意外方面沒有特別要擔心。"))
+    stars = []
+    if ybranch in tianyi: stars.append("天乙貴人（吉）")
+    if ybranch == taohua: stars.append("桃花（吉）")
+    if ybranch == yima: stars.append("驛馬（吉）")
+    if ybranch == huagai: stars.append("華蓋（吉）")
+    if ybranch in kongwang: stars.append("空亡（凶）")
+    if ybranch == yangren: stars.append("羊刃（凶）")
+    shensha.insert(0, "本年吉凶星：" + ("、".join(stars) if stars else "今年沒有特別吉凶星，運勢平穩。"))
+    year_sections.append(("今年吉凶提示", "\n".join(shensha)))
+    for t, text in year_sections:
+        with st.container(border=True):
+            st.markdown(f"**{t}**"); st.write(text)
+    try:
+        st.download_button("下載 PDF", make_pdf("本年運程", sub_y, year_sections),
+                           file_name="bazi-year-fortune.pdf",
+                           mime="application/pdf", use_container_width=True,
+                           key="dl_year_pdf")
+    except Exception:
+        st.caption("PDF 生成失敗，請稍後再試。")
+    st.caption("以上運程按輸入的四柱、身強弱、喜忌和現行大運推算，只供參考。")
