@@ -98,24 +98,53 @@ if "saved_inputs" not in st.session_state:
 _saved = st.session_state["saved_inputs"]
 defaults = _saved.get("pillars") or list("己巳丙子丙寅甲午")
 labels = ["年柱", "月柱", "日柱", "時柱"]
-pillars = []
+if "chars" not in st.session_state:
+    st.session_state.chars = list(defaults)
+pillars = list(st.session_state.chars)
 cols = st.columns(4)
 for p in range(4):
     with cols[p]:
         st.caption(labels[p])
-        pillars.append(st.selectbox(f"{labels[p]}天干", list(STEMS),
-                       index=list(STEMS).index(defaults[p*2]), label_visibility="collapsed"))
-        pillars.append(st.selectbox(f"{labels[p]}地支", list(BRANCHES),
-                       index=list(BRANCHES).index(defaults[p*2+1]), label_visibility="collapsed"))
+        if st.button(pillars[p*2], key=f"btn_{p*2}", use_container_width=True):
+            st.session_state.editing = p*2
+        if st.button(pillars[p*2+1], key=f"btn_{p*2+1}", use_container_width=True):
+            st.session_state.editing = p*2+1
+_editing = st.session_state.get("editing")
+if _editing is not None:
+    _opts = list(STEMS) if _editing % 2 == 0 else list(BRANCHES)
+    st.caption(f"選擇{labels[_editing//2]}{'天干' if _editing % 2 == 0 else '地支'}")
+    _gcols = st.columns(6)
+    for _i, _ch in enumerate(_opts):
+        if _gcols[_i % 6].button(_ch, key=f"pick_{_editing}_{_ch}", use_container_width=True,
+                                 type="primary" if _ch == pillars[_editing] else "secondary"):
+            st.session_state.chars[_editing] = _ch
+            st.session_state.editing = None
+            st.rerun()
 strength = st.pills("身強弱", ["身旺", "身弱", "中和"], default=_saved.get("strength") or "身旺")
 fav = st.pills("喜用神", ELS, selection_mode="multi", default=_saved.get("fav") or ["土", "金"]) or []
 avoid = st.pills("忌神", ELS, selection_mode="multi", default=_saved.get("avoid") or ["火"]) or []
 luck_cols = st.columns(2)
 _ls = _saved.get("luck") or ["", ""]
-luck_stem = luck_cols[0].selectbox("現行大運天干", ["未輸入"] + list(STEMS),
-    index=(["未輸入"]+list(STEMS)).index(_ls[0]) if len(_ls[0]) == 1 and _ls[0] in STEMS else 0)
-luck_branch = luck_cols[1].selectbox("現行大運地支", ["未輸入"] + list(BRANCHES),
-    index=(["未輸入"]+list(BRANCHES)).index(_ls[1]) if len(_ls[1]) == 1 and _ls[1] in BRANCHES else 0)
+if "luck_chars" not in st.session_state:
+    st.session_state.luck_chars = [_ls[0] if len(_ls[0]) == 1 and _ls[0] in STEMS else "未輸入",
+                                   _ls[1] if len(_ls[1]) == 1 and _ls[1] in BRANCHES else "未輸入"]
+luck_stem, luck_branch = st.session_state.luck_chars
+luck_cols[0].caption("現行大運天干")
+luck_cols[1].caption("現行大運地支")
+if luck_cols[0].button(luck_stem, key="btn_luck0", use_container_width=True):
+    st.session_state.editing_luck = 0
+if luck_cols[1].button(luck_branch, key="btn_luck1", use_container_width=True):
+    st.session_state.editing_luck = 1
+_el = st.session_state.get("editing_luck")
+if _el is not None:
+    _opts = ["未輸入"] + (list(STEMS) if _el == 0 else list(BRANCHES))
+    st.caption("選擇現行大運" + ("天干" if _el == 0 else "地支"))
+    _gcols = st.columns(6)
+    for _i, _ch in enumerate(_opts):
+        if _gcols[_i % 6].button(_ch, key=f"pick_luck_{_el}_{_ch}", use_container_width=True):
+            st.session_state.luck_chars[_el] = _ch
+            st.session_state.editing_luck = None
+            st.rerun()
 luck = ["" if luck_stem == "未輸入" else luck_stem,
         "" if luck_branch == "未輸入" else luck_branch]
 
