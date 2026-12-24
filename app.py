@@ -199,18 +199,35 @@ if st.button("明年運程", type="primary", use_container_width=True,
         st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
                                           fav=list(fav), avoid=list(avoid), luck=list(luck))
 
+def _ensure_fonts():
+    import os, urllib.request
+    urls = {"font.ttf": "https://github.com/googlefonts/noto-cjk/raw/main/Serif/OTF/TraditionalChinese/NotoSerifCJKtc-Regular.otf",
+            "font_bold.ttf": "https://github.com/googlefonts/noto-cjk/raw/main/Serif/OTF/TraditionalChinese/NotoSerifCJKtc-Bold.otf"}
+    paths = {}
+    for name, url in urls.items():
+        dest = os.path.join("/tmp", name)
+        try:
+            if not os.path.exists(dest) or os.path.getsize(dest) < 1000000:
+                urllib.request.urlretrieve(url, dest)
+            paths[name] = dest
+        except Exception:
+            paths[name] = name
+    return paths["font.ttf"], paths["font_bold.ttf"]
+
+
 def make_pdf(title, sub, sections):
     import io
     from PIL import Image, ImageDraw, ImageFont
+    _font, _font_bold = _ensure_fonts()
     Wd, Hd = 1240, 1754
     # 自動縮小字體，確保全部內容在一頁內，不超出紙邊
     for fb_size in (25, 23, 21, 19, 17):
         fh_size = fb_size + 7
         line_h = fb_size + 9
         img = Image.new("RGB", (Wd, Hd), "white"); d = ImageDraw.Draw(img)
-        ft = ImageFont.truetype("font_bold.ttf", 56)
-        fh = ImageFont.truetype("font_bold.ttf", fh_size)
-        fb = ImageFont.truetype("font.ttf", fb_size)
+        ft = ImageFont.truetype(_font_bold, 56)
+        fh = ImageFont.truetype(_font_bold, fh_size)
+        fb = ImageFont.truetype(_font, fb_size)
         d.rectangle([0, 0, Wd, 130], fill=(176, 58, 46))
         d.text((Wd//2, 65), title, font=ft, fill="white", anchor="mm")
         y = 165
