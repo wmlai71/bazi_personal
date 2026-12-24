@@ -42,7 +42,7 @@ st.markdown(
     "<style>h1{white-space:nowrap;font-size:1.7rem!important}"
     "[data-testid='stHorizontalBlock']{flex-wrap:nowrap!important}"
     "[data-testid='stHorizontalBlock']>[data-testid='stColumn']{min-width:0!important}"
-    "div[data-baseweb='popover'] ul{max-height:20vh!important}"
+    "div[data-baseweb='popover'] ul{max-height:14vh!important}"
     "div[data-baseweb='popover'] li{padding-top:2px!important;padding-bottom:2px!important}"
     "</style>", unsafe_allow_html=True)
 try:
@@ -357,7 +357,7 @@ if st.session_state.get("show_year") and "result" in st.session_state:
                       "金":"申、酉月","水":"亥、子月"}
     good_months = "、".join(month_branches[e] for e in fav) or "未輸入"
     bad_months = "、".join(month_branches[e] for e in avoid) or "未輸入"
-    months = f"較順月份：{good_months}。較弱月份：{bad_months}，重要決定避開。"
+    months = f"較順月份：{good_months}。\n\n較弱月份：{bad_months}，重要決定避開。"
     year_sections = [("整體", overall), ("財運", wealth), ("事業", career),
                      ("感情人緣", love), ("健康", health), ("留意月份", months)]
 
@@ -387,7 +387,7 @@ if st.session_state.get("show_year") and "result" in st.session_state:
     if ybranch in kongwang: stars.append("空亡（凶）")
     if ybranch == yangren: stars.append("羊刃（凶）")
     shensha.insert(0, "本年吉凶星：" + ("、".join(stars) if stars else "今年沒有特別吉凶星，運勢平穩。"))
-    year_sections.append(("今年吉凶提示", "\n".join(shensha)))
+    year_sections.append(("今年吉凶提示", "\n\n".join(shensha)))
     for t, text in year_sections:
         with st.container(border=True):
             st.markdown(f"**{t}**"); st.write(text)
