@@ -103,19 +103,19 @@ cols = st.columns(4)
 for p in range(4):
     with cols[p]:
         st.caption(labels[p])
-        pillars.append(st.selectbox(f"{labels[p]}天干", list(STEMS),
-                       index=list(STEMS).index(defaults[p*2]), label_visibility="collapsed"))
-        pillars.append(st.selectbox(f"{labels[p]}地支", list(BRANCHES),
-                       index=list(BRANCHES).index(defaults[p*2+1]), label_visibility="collapsed"))
+        pillars.append(st.pills(f"{labels[p]}天干", list(STEMS),
+                       default=defaults[p*2], label_visibility="collapsed") or defaults[p*2])
+        pillars.append(st.pills(f"{labels[p]}地支", list(BRANCHES),
+                       default=defaults[p*2+1], label_visibility="collapsed") or defaults[p*2+1])
 strength = st.pills("身強弱", ["身旺", "身弱", "中和"], default=_saved.get("strength") or "身旺")
 fav = st.pills("喜用神", ELS, selection_mode="multi", default=_saved.get("fav") or ["土", "金"]) or []
 avoid = st.pills("忌神", ELS, selection_mode="multi", default=_saved.get("avoid") or ["火"]) or []
 luck_cols = st.columns(2)
 _ls = _saved.get("luck") or ["", ""]
-luck_stem = luck_cols[0].selectbox("現行大運天干", ["未輸入"] + list(STEMS),
-    index=(["未輸入"]+list(STEMS)).index(_ls[0]) if len(_ls[0]) == 1 and _ls[0] in STEMS else 0)
-luck_branch = luck_cols[1].selectbox("現行大運地支", ["未輸入"] + list(BRANCHES),
-    index=(["未輸入"]+list(BRANCHES)).index(_ls[1]) if len(_ls[1]) == 1 and _ls[1] in BRANCHES else 0)
+luck_stem = luck_cols[0].pills("現行大運天干", ["未輸入"] + list(STEMS),
+    default=_ls[0] if len(_ls[0]) == 1 and _ls[0] in STEMS else "未輸入") or "未輸入"
+luck_branch = luck_cols[1].pills("現行大運地支", ["未輸入"] + list(BRANCHES),
+    default=_ls[1] if len(_ls[1]) == 1 and _ls[1] in BRANCHES else "未輸入") or "未輸入"
 luck = ["" if luck_stem == "未輸入" else luck_stem,
         "" if luck_branch == "未輸入" else luck_branch]
 
