@@ -147,6 +147,9 @@ if st.session_state.get("show_result") and "result" in st.session_state:
     st.caption(f"日主{pillars[4]}{day_el} · {strength} · 喜{''.join(fav) or '未輸入'} · "
                f"忌{''.join(avoid) or '未輸入'}" + (f" · 大運{''.join(luck)}" if all(luck) else ""))
 
+    pdf_sections = []
+    def W(title, text):
+        pdf_sections.append((title, text)); st.write(text)
     def join_info(els, field):
         return "；".join(EL_INFO[e][field] for e in els) or "未輸入"
 
@@ -155,7 +158,7 @@ if st.session_state.get("show_result") and "result" in st.session_state:
         extra = {"身旺": "身旺，精力較足，適合主動爭取。",
                  "身弱": "身弱，思慮較多、容易疲累，不喜歡硬碰硬，適合借力做事。",
                  "中和": "身中和，進退較平衡。"}[strength]
-        st.write(DAYMASTER[pillars[4]] + extra)
+        W("性格", DAYMASTER[pillars[4]] + extra)
     with st.container(border=True):
         st.markdown("**本年大運**")
         parts = []
@@ -180,18 +183,18 @@ if st.session_state.get("show_result") and "result" in st.session_state:
             parts.append(f"本年{ystem}{ybranch}流年，運勢平穩，宜按部就班")
         if avoid:
             parts.append(f"之後行{''.join(avoid)}運要保守")
-        st.write("；".join(parts) + "。")
+        W("本年大運", "；".join(parts) + "。")
     c1, c2 = st.columns(2)
     with c1:
         with st.container(border=True):
             st.markdown("**宜**")
-            st.write(f"顏色：{join_info(fav,'color')}\n\n方位：{join_info(fav,'dir')}\n\n"
+            W("宜", f"顏色：{join_info(fav,'color')}\n\n方位：{join_info(fav,'dir')}\n\n"
                      f"行業：{join_info(fav,'job')}\n\n朋友：屬{'、'.join(fav) or '未輸入'}的人\n\n"
                      f"食物：{join_info(fav,'food')}")
     with c2:
         with st.container(border=True):
             st.markdown("**忌**")
-            st.write(f"顏色：{join_info(avoid,'color')}\n\n方位：{join_info(avoid,'dir')}\n\n"
+            W("忌", f"顏色：{join_info(avoid,'color')}\n\n方位：{join_info(avoid,'dir')}\n\n"
                      f"行業：{join_info(avoid,'job')}\n\n朋友：屬{'、'.join(avoid) or '未輸入'}的人\n\n"
                      f"食物：{join_info(avoid,'food')}")
     with st.container(border=True):
@@ -202,18 +205,57 @@ if st.session_state.get("show_result") and "result" in st.session_state:
                       + ("合出喜用，合作較順。" if sanhe_el in fav else
                          "但合出的是忌神，相處投契，合作反而要保守。" if sanhe_el in avoid else
                          "相處較投契。"))
-        st.write(f"喜{''.join(fav) or '未輸入'}，屬{'、'.join(fav) or '未輸入'}的人較合得來，能互相扶持；"
+        W("人緣", f"喜{''.join(fav) or '未輸入'}，屬{'、'.join(fav) or '未輸入'}的人較合得來，能互相扶持；"
                  + sanhe_note
                  + (f"屬{'、'.join(avoid)}的人較容易有磨擦，合作要講明分工。" if avoid else ""))
     with st.container(border=True):
         st.markdown("**事業財運**")
-        st.write({"身旺": "身旺能擔財，適合主動拓展事業和投資，但要避免過度自信、孤注一擲。",
+        W("事業財運", {"身旺": "身旺能擔財，適合主動拓展事業和投資，但要避免過度自信、孤注一擲。",
                   "身弱": "財星再旺也要身能擔，適合穩定收入加副業投資，不適合大額借貸冒險；"
                           "印比幫身的日子財運較好。",
                   "中和": "事業財運平穩，適合穩中求進，量力而為。"}[strength])
     with st.container(border=True):
         st.markdown("**健康留意**")
         weak_els = avoid or [day_el]
-        st.write("留意" + "；".join(EL_INFO[e]["health"] for e in weak_els) +
+        W("健康留意", "留意" + "；".join(EL_INFO[e]["health"] for e in weak_els) +
                  "。保持規律作息和適量運動。")
+
+    try:
+        import io
+        from PIL import Image, ImageDraw, ImageFont
+        Wd, Hd = 1240, 1754
+        img = Image.new("RGB", (Wd, Hd), "white")
+        d = ImageDraw.Draw(img)
+        ft = ImageFont.truetype("font_bold.ttf", 56)
+        fh = ImageFont.truetype("font_bold.ttf", 32)
+        fb = ImageFont.truetype("font.ttf", 27)
+        d.rectangle([0, 0, Wd, 130], fill=(176, 58, 46))
+        d.text((Wd//2, 65), "八字個人分析", font=ft, fill="white", anchor="mm")
+        y = 165
+        sub = f"日主{pillars[4]}{day_el} · {strength} · 喜{''.join(fav)} · 忌{''.join(avoid)}" + (f" · 大運{''.join(luck)}" if all(luck) else "")
+        d.text((Wd//2, y), sub, font=fb, fill=(90,90,90), anchor="mm"); y += 60
+        def wrap(text, font, maxw):
+            lines = []
+            for para in text.split("\n"):
+                if not para:
+                    lines.append(""); continue
+                line = ""
+                for ch in para:
+                    if d.textlength(line + ch, font=font) > maxw and line:
+                        lines.append(line); line = ch
+                    else:
+                        line += ch
+                lines.append(line)
+            return lines
+        for title, text in pdf_sections:
+            d.text((70, y), title, font=fh, fill=(176,58,46)); y += 44
+            for line in wrap(text, fb, Wd - 140):
+                d.text((70, y), line, font=fb, fill=(40,40,40)); y += 37
+            y += 16
+        buf = io.BytesIO(); img.save(buf, "PDF", resolution=150)
+        st.download_button("下載 PDF", buf.getvalue(),
+                           file_name="bazi-personal-analysis.pdf",
+                           mime="application/pdf", use_container_width=True)
+    except Exception:
+        st.caption("PDF 生成失敗，請稍後再試。")
     st.caption("以上分析按輸入的四柱、身強弱和喜忌推算，只供參考。")
