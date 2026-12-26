@@ -42,16 +42,14 @@ st.markdown(
     "<style>h1{white-space:nowrap;font-size:1.7rem!important}"
     "[data-testid='stHorizontalBlock']{flex-wrap:nowrap!important}"
     "[data-testid='stHorizontalBlock']>[data-testid='stColumn']{min-width:0!important}"
-    "div[data-baseweb='popover'] ul{max-height:126px!important}div[data-baseweb='popover'] li{white-space:nowrap!important}"
-    "div[data-baseweb='popover'] li{padding-top:2px!important;padding-bottom:2px!important}button p{white-space:nowrap!important}input{font-size:16px!important}div[data-baseweb='select'] div{font-size:16px!important}"
+    "button p{white-space:nowrap!important;font-size:16px!important}input{font-size:16px!important}"
+    "div[data-baseweb='select'] div{font-size:16px!important;white-space:nowrap!important}"
+    "div[data-baseweb='popover'] ul{max-height:126px!important}"
+    "div[data-baseweb='popover'] li{white-space:nowrap!important;font-size:16px!important}"
     "</style>", unsafe_allow_html=True)
 try:
     from streamlit_js import st_js
     st_js("""
-    const fix=()=>{document.querySelectorAll('div[data-baseweb="select"] input').forEach(i=>{
-      i.readOnly=true;i.setAttribute('inputmode','none');i.setAttribute('tabindex','-1');
-      i.style.pointerEvents='none';});};
-    fix(); setInterval(fix,300); new MutationObserver(fix).observe(document.body,{childList:true,subtree:true}); document.addEventListener('focusin',e=>{if(e.target.matches&&e.target.matches('div[data-baseweb="select"] input')){e.target.readOnly=true;e.target.setAttribute('inputmode','none');}},true);
     const setTitle=()=>{try{window.top.document.title='八字個人分析';}catch(e){}
       try{window.parent.document.title='八字個人分析';}catch(e){}};
     setTitle(); setTimeout(setTitle,1000); setTimeout(setTitle,3000);
@@ -169,12 +167,10 @@ _n1,_n2,_n3,_n4,_n5=st.columns([1.4,1,1,1.3,1])
 by=_n1.number_input("年",1900,2100,int(_saved.get("by") or 1990),step=1)
 bm=_n2.number_input("月",1,12,int(_saved.get("bm") or 1),step=1)
 bd=_n3.number_input("日",1,31,int(_saved.get("bd") or 1),step=1)
-_hour_opts=[f"{_h} {BRANCHES[(_h+1)//2%12]}時" for _h in range(24)]
-_hour_sel=_n4.selectbox("時",_hour_opts,index=_bh0,key="bh_select")
-bh=int(_hour_sel.split()[0])
-_min_opts=[f"{_mi}分" for _mi in range(60)]
-_min_sel=_n5.selectbox("分",_min_opts,index=_bmin0,key="bmin_select")
-bmin=int(_min_sel[:-1])
+bh=_n4.selectbox("時",list(range(24)),index=_bh0,
+                 format_func=lambda h:f"{h} {BRANCHES[(h+1)//2%12]}時")
+bmin=_n5.selectbox("分",list(range(60)),index=_bmin0,
+                   format_func=lambda mi:f"{mi}分")
 leap=st.checkbox("閏月（農曆閏月才選）",value=bool(_saved.get("leap"))) if calendar_label=="農曆" else False
 _birth=dict(calendar_label=calendar_label,gender=gender,by=int(by),bm=int(bm),bd=int(bd),bh=int(bh),bmin=int(bmin),leap=bool(leap))
 if st.button("排盤",type="primary",use_container_width=True):
