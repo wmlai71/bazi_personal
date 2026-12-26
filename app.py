@@ -118,15 +118,12 @@ def _derive(chars,gender,qy,qm,birth):
             score+=w if el==day_el else w*0.8 if el==gen else -w*0.5 if ELS[(ELS.index(day_el)+2)%5]==el else -w*0.6 if ELS[(ELS.index(day_el)+3)%5]==el else -w*0.3
     strength="身旺" if score>0 else "身弱"
     if strength=="身旺":
-        fav=[ELS[(ELS.index(day_el)+1)%5],ELS[(ELS.index(day_el)+2)%5]]; avoid=[day_el]
+        # 喜我生、我剋；忌生我、同我
+        fav=[ELS[(ELS.index(day_el)+1)%5],ELS[(ELS.index(day_el)+2)%5]]; avoid=[gen,day_el]
     else:
+        # 喜生我、同我；忌我剋、剋我
         fav=[gen,day_el]
-        counts={e:0 for e in ELS}
-        for a,b in pil:
-            counts[STEM_EL[STEMS[a]]]+=2
-            for h in _HIDDEN[BRANCHES[b]]: counts[STEM_EL[h]]+=1
-        cands=[ELS[(ELS.index(day_el)+1)%5],ELS[(ELS.index(day_el)+3)%5]]
-        avoid=[mel if mel in cands else max(cands,key=lambda e:counts[e])]
+        avoid=[ELS[(ELS.index(day_el)+2)%5],ELS[(ELS.index(day_el)+3)%5]]
     yang=pil[0][0]%2==0
     forward=(yang and gender=="男") or (not yang and gender=="女")
     ms,mb=pil[1]; dayun=[]
@@ -157,23 +154,34 @@ if "saved_inputs" not in st.session_state:
         st.caption("正在載入上次輸入……"); st.stop()
 _saved=st.session_state["saved_inputs"]
 st.subheader("出生資料")
-st.markdown("**第一步：先選擇曆法**")
-calendar_label=st.pills("曆法",["農曆","西曆"],default=_saved.get("calendar_label") or "西曆",
-                        label_visibility="collapsed")
-gender=st.pills("性別",["男","女"],default=_saved.get("gender") or "男")
-_bh0=int(_saved.get("bh") if _saved.get("bh") is not None else 12)
-_bmin0=int(_saved.get("bmin") if _saved.get("bmin") is not None else 0)
-_n1,_n2,_n3,_n4,_n5=st.columns([1.4,1,1,1.3,1])
-by=_n1.number_input("年",1900,2100,int(_saved.get("by") or 1990),step=1)
-bm=_n2.number_input("月",1,12,int(_saved.get("bm") or 1),step=1)
-bd=_n3.number_input("日",1,31,int(_saved.get("bd") or 1),step=1)
-bh=_n4.selectbox("時",list(range(24)),index=_bh0,
-                 format_func=lambda h:f"{h} {BRANCHES[(h+1)//2%12]}時")
-bmin=_n5.selectbox("分",list(range(60)),index=_bmin0,
-                   format_func=lambda mi:f"{mi}分")
-leap=st.checkbox("閏月（農曆閏月才選）",value=bool(_saved.get("leap"))) if calendar_label=="農曆" else False
-_birth=dict(calendar_label=calendar_label,gender=gender,by=int(by),bm=int(bm),bd=int(bd),bh=int(bh),bmin=int(bmin),leap=bool(leap))
-if st.button("排盤",type="primary",use_container_width=True):
+# 出生輸入包入 form：中途點擊/輸入不觸發 rerun，按「排盤」先提交，避免畫面跳動
+for _k,_v in (("f_calendar",_saved.get("calendar_label") or "西曆"),
+              ("f_gender",_saved.get("gender") or "男"),
+              ("f_by",int(_saved.get("by") or 1990)),
+              ("f_bm",int(_saved.get("bm") or 1)),
+              ("f_bd",int(_saved.get("bd") or 1)),
+              ("f_bh",int(_saved.get("bh") if _saved.get("bh") is not None else 12)),
+              ("f_bmin",int(_saved.get("bmin") if _saved.get("bmin") is not None else 0)),
+              ("f_leap",bool(_saved.get("leap")))):
+    if _k not in st.session_state:
+        st.session_state[_k]=_v
+with st.form("birth_form",border=False):
+    st.markdown("**第一步：先選擇曆法**")
+    calendar_label=st.pills("曆法",["農曆","西曆"],key="f_calendar",
+                            label_visibility="collapsed") or st.session_state.get("f_calendar") or "西曆"
+    gender=st.pills("性別",["男","女"],key="f_gender") or st.session_state.get("f_gender") or "男"
+    _n1,_n2,_n3,_n4,_n5=st.columns([1.4,1,1,1.3,1])
+    by=_n1.number_input("年",1900,2100,step=1,key="f_by")
+    bm=_n2.number_input("月",1,12,step=1,key="f_bm")
+    bd=_n3.number_input("日",1,31,step=1,key="f_bd")
+    bh=_n4.selectbox("時",list(range(24)),key="f_bh",
+                     format_func=lambda h:f"{h} {BRANCHES[(h+1)//2%12]}時")
+    bmin=_n5.selectbox("分",list(range(60)),key="f_bmin",
+                       format_func=lambda mi:f"{mi}分")
+    leap=st.checkbox("閏月（農曆閏月才選）",key="f_leap")
+    _submitted=st.form_submit_button("排盤",type="primary",use_container_width=True)
+_birth=dict(calendar_label=calendar_label,gender=gender,by=int(by),bm=int(bm),bd=int(bd),bh=int(bh),bmin=int(bmin),leap=bool(leap) and calendar_label=="農曆")
+if _submitted:
     st.session_state["birth"]=_birth
     st.session_state.pop("manual_pillars",None); st.session_state.pop("editing_char",None)
     st.session_state["show_result"]=st.session_state["show_year"]=st.session_state["show_next_year"]=False
