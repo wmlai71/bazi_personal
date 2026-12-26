@@ -39,17 +39,21 @@ DAYMASTER = {
 
 st.set_page_config(page_title="八字個人分析", page_icon="icon.png", layout="centered")
 st.markdown(
-    "<style>h1{white-space:nowrap;font-size:1.7rem!important}"
+    "<style>html,body{overflow-anchor:none!important;scroll-behavior:auto!important}*{overflow-anchor:none!important}h1{white-space:nowrap;font-size:1.7rem!important}"
     "[data-testid='stHorizontalBlock']{flex-wrap:nowrap!important}"
     "[data-testid='stHorizontalBlock']>[data-testid='stColumn']{min-width:0!important}"
     "button p{white-space:nowrap!important;font-size:16px!important}input{font-size:16px!important}"
     "div[data-baseweb='select'] div{font-size:16px!important;white-space:nowrap!important}"
-    "div[data-baseweb='popover'] ul{max-height:90px!important}"
-    "div[data-baseweb='popover'] li{white-space:nowrap!important;font-size:16px!important}"
-    "</style>", unsafe_allow_html=True)
+    "div[data-baseweb='popover']{max-height:120px!important;overflow:auto!important}"
+    "div[data-baseweb='popover']>div{max-height:120px!important;overflow:auto!important}"
+    "div[data-baseweb='popover'] ul{max-height:120px!important;overflow-y:auto!important;padding:0!important}"
+    "div[data-baseweb='popover'] li{white-space:nowrap!important;font-size:16px!important;height:40px!important;min-height:40px!important;padding-top:8px!important;padding-bottom:8px!important}"
+        "</style>", unsafe_allow_html=True)
 try:
     from streamlit_js import st_js
     st_js("""
+    const _css="html,body{overflow-anchor:none!important;scroll-behavior:auto!important}*{overflow-anchor:none!important}div[data-baseweb='popover']{max-height:120px!important;overflow:auto!important}div[data-baseweb='popover']>div{max-height:120px!important;overflow:auto!important}div[data-baseweb='popover'] ul{max-height:120px!important;overflow-y:auto!important;padding:0!important}div[data-baseweb='popover'] li{white-space:nowrap!important;font-size:16px!important;height:40px!important;min-height:40px!important;padding-top:8px!important;padding-bottom:8px!important}";
+    [window.top,window.parent,window].forEach(w=>{try{const d=w.document;if(!d.getElementById('bazi-pop-css')){const st=d.createElement('style');st.id='bazi-pop-css';st.textContent=_css;d.head.appendChild(st);}}catch(e){}});
     const setTitle=()=>{try{window.top.document.title='八字個人分析';}catch(e){}
       try{window.parent.document.title='八字個人分析';}catch(e){}};
     setTitle(); setTimeout(setTitle,1000); setTimeout(setTitle,3000);
@@ -157,9 +161,9 @@ st.subheader("出生資料")
 # 出生輸入包入 form：中途點擊/輸入不觸發 rerun，按「排盤」先提交，避免畫面跳動
 for _k,_v in (("f_calendar",_saved.get("calendar_label") or "西曆"),
               ("f_gender",_saved.get("gender") or "男"),
-              ("f_by",int(_saved.get("by") or 1990)),
-              ("f_bm",int(_saved.get("bm") or 1)),
-              ("f_bd",int(_saved.get("bd") or 1)),
+              ("f_by",str(int(_saved.get("by") or 1990))),
+              ("f_bm",str(int(_saved.get("bm") or 1))),
+              ("f_bd",str(int(_saved.get("bd") or 1))),
               ("f_bh",int(_saved.get("bh") if _saved.get("bh") is not None else 12)),
               ("f_bmin",int(_saved.get("bmin") if _saved.get("bmin") is not None else 0)),
               ("f_leap",bool(_saved.get("leap")))):
@@ -172,18 +176,33 @@ with st.form("birth_form",border=False):
     gender=st.pills("性別",["男","女"],key="f_gender") or st.session_state.get("f_gender") or "男"
     # 兩行：第一行年月日，第二行時分兩格一樣大夠闊，避免數值截斷
     _n1,_n2,_n3=st.columns([1.6,1,1])
-    by=_n1.number_input("年",1900,2100,step=1,key="f_by")
-    bm=_n2.number_input("月",1,12,step=1,key="f_bm")
-    bd=_n3.number_input("日",1,31,step=1,key="f_bd")
+    # 年月日用文字輸入直接打入，無加減掣；提交時轉整數驗證
+    by=_n1.text_input("年",key="f_by")
+    bm=_n2.text_input("月",key="f_bm")
+    bd=_n3.text_input("日",key="f_bd")
+    # 時分用上下轉選，只寫數字
     _n4,_n5=st.columns([1,1])
-    bh=_n4.selectbox("時",list(range(24)),key="f_bh",
-                     format_func=lambda _h:f"{_h}")
-    bmin=_n5.selectbox("分",list(range(60)),key="f_bmin",
-                       format_func=lambda _m:f"{_m}")
+    bh=_n4.selectbox("時",list(range(24)),key="f_bh",format_func=lambda _h:f"{_h}")
+    bmin=_n5.selectbox("分",list(range(60)),key="f_bmin",format_func=lambda _m:f"{_m}")
     leap=st.checkbox("閏月（農曆閏月才選）",key="f_leap")
     _submitted=st.form_submit_button("排盤",type="primary",use_container_width=True)
-_birth=dict(calendar_label=calendar_label,gender=gender,by=int(by),bm=int(bm),bd=int(bd),bh=int(bh),bmin=int(bmin),leap=bool(leap) and calendar_label=="農曆")
-if _submitted:
+def _parse_ymd(_y,_m,_d):
+    try:
+        _y,_m,_d=int(str(_y).strip()),int(str(_m).strip()),int(str(_d).strip())
+    except (TypeError,ValueError):
+        return None
+    if not (1900<=_y<=2100 and 1<=_m<=12 and 1<=_d<=31):
+        return None
+    return _y,_m,_d
+_ymd=_parse_ymd(by,bm,bd)
+if _ymd is None:
+    _by,_bm,_bd=(int(_saved.get("by") or 1990),int(_saved.get("bm") or 1),int(_saved.get("bd") or 1))
+else:
+    _by,_bm,_bd=_ymd
+_birth=dict(calendar_label=calendar_label,gender=gender,by=_by,bm=_bm,bd=_bd,bh=int(bh),bmin=int(bmin),leap=bool(leap) and calendar_label=="農曆")
+if _submitted and _ymd is None:
+    st.error("出生年月日輸入不正確，請輸入數字：年 1900 至 2100、月 1 至 12、日 1 至 31。")
+if _submitted and _ymd is not None:
     st.session_state["birth"]=_birth
     st.session_state.pop("manual_pillars",None); st.session_state.pop("editing_char",None)
     st.session_state["show_result"]=st.session_state["show_year"]=st.session_state["show_next_year"]=False
