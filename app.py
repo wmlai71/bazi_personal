@@ -141,7 +141,12 @@ def _derive(chars,gender,qy,qm,birth):
                 direction="順行" if forward else "逆行",dayun=dayun)
 
 st.title("八字個人分析")
-st.markdown("先選擇農曆或西曆，再輸入出生年月日時分和性別，按「排盤」即顯示四柱、身強弱、喜用忌神和現行大運。")
+# view=input 顯示出生資料輸入；view=chart 只顯示四柱和功能選項
+if "view" not in st.session_state:
+    st.session_state["view"]="input"
+_view=st.session_state["view"]
+if _view=="input":
+    st.markdown("先選擇農曆或西曆，再輸入出生年月日時分和性別，按「排盤」即顯示四柱、身強弱、喜用忌神和現行大運。")
 if "saved_inputs" not in st.session_state:
     try:
         from streamlit_js import st_js as _in
@@ -157,7 +162,6 @@ if "saved_inputs" not in st.session_state:
     except Exception:
         st.caption("正在載入上次輸入……"); st.stop()
 _saved=st.session_state["saved_inputs"]
-st.subheader("出生資料")
 # 出生輸入包入 form：中途點擊/輸入不觸發 rerun，按「排盤」先提交，避免畫面跳動
 for _k,_v in (("f_calendar",_saved.get("calendar_label") or "西曆"),
               ("f_gender",_saved.get("gender") or "男"),
@@ -169,23 +173,35 @@ for _k,_v in (("f_calendar",_saved.get("calendar_label") or "西曆"),
               ("f_leap",bool(_saved.get("leap")))):
     if _k not in st.session_state:
         st.session_state[_k]=_v
-with st.form("birth_form",border=False):
-    st.markdown("**第一步：先選擇曆法**")
-    calendar_label=st.pills("曆法",["農曆","西曆"],key="f_calendar",
-                            label_visibility="collapsed") or st.session_state.get("f_calendar") or "西曆"
-    gender=st.pills("性別",["男","女"],key="f_gender") or st.session_state.get("f_gender") or "男"
-    # 兩行：第一行年月日，第二行時分兩格一樣大夠闊，避免數值截斷
-    _n1,_n2,_n3=st.columns([1.6,1,1])
-    # 年月日用文字輸入直接打入，無加減掣；提交時轉整數驗證
-    by=_n1.text_input("年",key="f_by")
-    bm=_n2.text_input("月",key="f_bm")
-    bd=_n3.text_input("日",key="f_bd")
-    # 時分用上下轉選，只寫數字
-    _n4,_n5=st.columns([1,1])
-    bh=_n4.selectbox("時",list(range(24)),key="f_bh",format_func=lambda _h:f"{_h}")
-    bmin=_n5.selectbox("分",list(range(60)),key="f_bmin",format_func=lambda _m:f"{_m}")
-    leap=st.checkbox("閏月（農曆閏月才選）",key="f_leap")
-    _submitted=st.form_submit_button("排盤",type="primary",use_container_width=True)
+if _view=="input":
+    st.subheader("出生資料")
+    with st.form("birth_form",border=False):
+        st.markdown("**第一步：先選擇曆法**")
+        calendar_label=st.pills("曆法",["農曆","西曆"],key="f_calendar",
+                                label_visibility="collapsed") or st.session_state.get("f_calendar") or "西曆"
+        gender=st.pills("性別",["男","女"],key="f_gender") or st.session_state.get("f_gender") or "男"
+        # 兩行：第一行年月日，第二行時分兩格一樣大夠闊，避免數值截斷
+        _n1,_n2,_n3=st.columns([1.6,1,1])
+        # 年月日用文字輸入直接打入，無加減掣；提交時轉整數驗證
+        by=_n1.text_input("年",key="f_by")
+        bm=_n2.text_input("月",key="f_bm")
+        bd=_n3.text_input("日",key="f_bd")
+        # 時分用上下轉選，只寫數字
+        _n4,_n5=st.columns([1,1])
+        bh=_n4.selectbox("時",list(range(24)),key="f_bh",format_func=lambda _h:f"{_h}")
+        bmin=_n5.selectbox("分",list(range(60)),key="f_bmin",format_func=lambda _m:f"{_m}")
+        leap=st.checkbox("閏月（農曆閏月才選）",key="f_leap")
+        _submitted=st.form_submit_button("排盤",type="primary",use_container_width=True)
+else:
+    calendar_label=st.session_state.get("f_calendar") or "西曆"
+    gender=st.session_state.get("f_gender") or "男"
+    by=st.session_state.get("f_by") or "1990"
+    bm=st.session_state.get("f_bm") or "1"
+    bd=st.session_state.get("f_bd") or "1"
+    bh=int(st.session_state.get("f_bh") or 0) if st.session_state.get("f_bh") is not None else 12
+    bmin=int(st.session_state.get("f_bmin") or 0)
+    leap=bool(st.session_state.get("f_leap"))
+    _submitted=False
 def _parse_ymd(_y,_m,_d):
     try:
         _y,_m,_d=int(str(_y).strip()),int(str(_m).strip()),int(str(_d).strip())
@@ -213,6 +229,8 @@ if _submitted and _ymd is not None:
         _save(f"localStorage.setItem('bazi_personal_birth', {json.dumps(_payload)}); return true;",key=f"ls_save_birth_{_c}")
     except Exception:
         pass
+    st.session_state["view"]="chart"
+    st.rerun()
 _birth_use=st.session_state.get("birth") or (_saved if _saved.get("by") else _birth)
 try:
     _chart=_paipan(_birth_use["by"],_birth_use["bm"],_birth_use["bd"],_birth_use["bh"],
@@ -222,7 +240,7 @@ try:
 except Exception:
     _chart_ok=False; _chart=None
     st.error("出生日期不正確，請重新輸入。")
-if _chart_ok:
+if _chart_ok and _view=="chart":
     _manual=st.session_state.get("manual_pillars")
     if _manual:
         _eff=_derive(_manual,_birth_use["gender"],_chart["qy"],_chart["qm"],_chart["birth"])
@@ -273,10 +291,12 @@ if _chart_ok:
 else:
     _bad_pil=[]
 bad=_bad_pil if _chart_ok else ["出生日期"]
+if _view!="chart":
+    bad=["未排盤"]
 overlap=[]
 
 
-if st.button("開始個人分析", type="primary", use_container_width=True,
+if _view=="chart" and st.button("開始個人分析", type="primary", use_container_width=True,
              disabled=bool(bad or overlap)):
     _open = not st.session_state.get("show_result", False)
     st.session_state["show_year"] = False
@@ -286,7 +306,7 @@ if st.button("開始個人分析", type="primary", use_container_width=True,
         st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
                                           fav=list(fav), avoid=list(avoid), luck=list(luck))
 
-if st.button("本年運程", type="primary", use_container_width=True,
+if _view=="chart" and st.button("本年運程", type="primary", use_container_width=True,
              disabled=bool(bad or overlap)):
     _open = not st.session_state.get("show_year", False)
     st.session_state["show_result"] = False
@@ -296,7 +316,7 @@ if st.button("本年運程", type="primary", use_container_width=True,
         st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
                                           fav=list(fav), avoid=list(avoid), luck=list(luck))
 
-if st.button("明年運程", type="primary", use_container_width=True,
+if _view=="chart" and st.button("明年運程", type="primary", use_container_width=True,
              disabled=bool(bad or overlap)):
     _open = not st.session_state.get("show_next_year", False)
     st.session_state["show_result"] = False
@@ -305,6 +325,12 @@ if st.button("明年運程", type="primary", use_container_width=True,
     if st.session_state["show_next_year"]:
         st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
                                           fav=list(fav), avoid=list(avoid), luck=list(luck))
+
+if _view=="chart" and st.button("返回主頁", use_container_width=True):
+    st.session_state["view"]="input"
+    st.session_state["show_result"]=st.session_state["show_year"]=st.session_state["show_next_year"]=False
+    st.session_state.pop("editing_char",None)
+    st.rerun()
 
 def _ensure_fonts():
     import os, urllib.request
