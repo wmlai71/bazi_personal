@@ -514,6 +514,7 @@ if st.session_state.get("show_result") and "result" in st.session_state:
     except Exception:
         st.caption("PDF 生成失敗，請稍後再試。")
     st.caption("以上分析按輸入的四柱、身強弱和喜忌推算，只供參考。")
+    st.markdown("<div style='height:90px'></div>", unsafe_allow_html=True)
 
 def show_fortune(offset, word, title, dl_key):
         r = st.session_state["result"]
@@ -638,6 +639,7 @@ def show_fortune(offset, word, title, dl_key):
         except Exception:
             st.caption("PDF 生成失敗，請稍後再試。")
         st.caption("以上運程按輸入的四柱、身強弱、喜忌和現行大運推算，只供參考。")
+        st.markdown("<div style='height:90px'></div>", unsafe_allow_html=True)
 
 if st.session_state.get("show_year") and "result" in st.session_state:
     show_fortune(0, "今年", "本年運程", "dl_year_pdf")
