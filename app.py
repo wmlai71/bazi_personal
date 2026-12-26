@@ -170,14 +170,15 @@ with st.form("birth_form",border=False):
     calendar_label=st.pills("曆法",["農曆","西曆"],key="f_calendar",
                             label_visibility="collapsed") or st.session_state.get("f_calendar") or "西曆"
     gender=st.pills("性別",["男","女"],key="f_gender") or st.session_state.get("f_gender") or "男"
-    _n1,_n2,_n3,_n4,_n5=st.columns([1.4,1,1,1.3,1])
+    # 年月日縮窄，時分加闊，令分格顯示到數值並按得到
+    _n1,_n2,_n3,_n4,_n5=st.columns([1,1,1,1,1])
     by=_n1.number_input("年",1900,2100,step=1,key="f_by")
     bm=_n2.number_input("月",1,12,step=1,key="f_bm")
     bd=_n3.number_input("日",1,31,step=1,key="f_bd")
     bh=_n4.selectbox("時",list(range(24)),key="f_bh",
-                     format_func=lambda h:f"{h} {BRANCHES[(h+1)//2%12]}時")
+                     format_func=lambda _h:f"{_h}")
     bmin=_n5.selectbox("分",list(range(60)),key="f_bmin",
-                       format_func=lambda mi:f"{mi}分")
+                       format_func=lambda _m:f"{_m}")
     leap=st.checkbox("閏月（農曆閏月才選）",key="f_leap")
     _submitted=st.form_submit_button("排盤",type="primary",use_container_width=True)
 _birth=dict(calendar_label=calendar_label,gender=gender,by=int(by),bm=int(bm),bd=int(bd),bh=int(bh),bmin=int(bmin),leap=bool(leap) and calendar_label=="農曆")
