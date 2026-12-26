@@ -178,7 +178,7 @@ if "saved_inputs" not in st.session_state:
         st.session_state["saved_inputs"]=json.loads(_inner) if _inner else {}
     except Exception:
         st.caption("正在載入上次輸入……"); st.stop()
-_saved=st.session_state["saved_inputs"]
+_saved=st.session_state.get("birth") or st.session_state["saved_inputs"]
 # 出生輸入包入 form：中途點擊/輸入不觸發 rerun，按「排盤」先提交，避免畫面跳動
 for _k,_v in (("f_calendar",_saved.get("calendar_label") or "西曆"),
               ("f_gender",_saved.get("gender") or "男"),
@@ -211,14 +211,15 @@ if _view=="input":
         _submitted=st.form_submit_button("排盤",type="primary",use_container_width=True)
     st.caption("可直接按排盤後輸入四柱八字。")
 else:
-    calendar_label=st.session_state.get("f_calendar") or "西曆"
-    gender=st.session_state.get("f_gender") or "男"
-    by=st.session_state.get("f_by") or "1990"
-    bm=st.session_state.get("f_bm") or "1"
-    bd=st.session_state.get("f_bd") or "1"
-    bh=int(st.session_state.get("f_bh") or 0) if st.session_state.get("f_bh") is not None else 12
-    bmin=int(st.session_state.get("f_bmin") or 0)
-    leap=bool(st.session_state.get("f_leap"))
+    _b=st.session_state.get("birth") or {}
+    calendar_label=_b.get("calendar_label") or st.session_state.get("f_calendar") or "西曆"
+    gender=_b.get("gender") or st.session_state.get("f_gender") or "男"
+    by=str(_b.get("by") or st.session_state.get("f_by") or "1990")
+    bm=str(_b.get("bm") or st.session_state.get("f_bm") or "1")
+    bd=str(_b.get("bd") or st.session_state.get("f_bd") or "1")
+    bh=int(_b["bh"]) if _b.get("bh") is not None else (int(st.session_state.get("f_bh") or 0) if st.session_state.get("f_bh") is not None else 12)
+    bmin=int(_b["bmin"]) if _b.get("bmin") is not None else int(st.session_state.get("f_bmin") or 0)
+    leap=bool(_b.get("leap")) if _b else bool(st.session_state.get("f_leap"))
     _submitted=False
 def _parse_ymd(_y,_m,_d):
     try:
@@ -238,6 +239,7 @@ if _submitted and _ymd is None:
     st.error("出生年月日輸入不正確，請輸入數字：年 1900 至 2100、月 1 至 12、日 1 至 31。")
 if _submitted and _ymd is not None:
     st.session_state["birth"]=_birth
+    st.session_state["saved_inputs"]=_birth
     st.session_state.pop("manual_pillars",None); st.session_state.pop("editing_char",None)
     st.session_state["show_result"]=st.session_state["show_year"]=st.session_state["show_next_year"]=False
     try:
@@ -345,6 +347,17 @@ if _view=="chart" and st.button("明年運程", type="primary", use_container_wi
                                           fav=list(fav), avoid=list(avoid), luck=list(luck), next_dayun=_eff.get("next_dayun",""), next_year=_eff.get("next_year"))
 
 if _view=="chart" and st.button("返回主頁", type="primary", use_container_width=True):
+    _b=st.session_state.get("birth")
+    if _b:
+        st.session_state["f_calendar"]=_b.get("calendar_label") or "西曆"
+        st.session_state["f_gender"]=_b.get("gender") or "男"
+        st.session_state["f_by"]=str(int(_b.get("by") or 1990))
+        st.session_state["f_bm"]=str(int(_b.get("bm") or 1))
+        st.session_state["f_bd"]=str(int(_b.get("bd") or 1))
+        st.session_state["f_bh"]=int(_b["bh"]) if _b.get("bh") is not None else 12
+        st.session_state["f_bmin"]=int(_b["bmin"]) if _b.get("bmin") is not None else 0
+        st.session_state["f_leap"]=bool(_b.get("leap"))
+        st.session_state["saved_inputs"]=_b
     st.session_state["view"]="input"
     st.session_state["show_result"]=st.session_state["show_year"]=st.session_state["show_next_year"]=False
     st.session_state.pop("editing_char",None)
@@ -555,7 +568,7 @@ def show_fortune(offset, word, title, dl_key):
         ybad = [e for e in yels if e in avoid]
         clash = {"子":"午","午":"子","丑":"未","未":"丑","寅":"申","申":"寅",
                  "卯":"酉","酉":"卯","辰":"戌","戌":"辰","巳":"亥","亥":"巳"}
-        clashed = [labels[q] for q in range(4) if clash[pillars[q*2+1]] == ybranch]
+        clashed = [["年柱","月柱","日柱","時柱"][q] for q in range(4) if clash[pillars[q*2+1]] == ybranch]
         st.markdown(f"### {title}")
         sub_y = (f"{ystem}{ybranch}流年 · 日主{pillars[4]}{day_el}{strength}"
                  + (f" · 大運{''.join(luck)}" if all(luck) else ""))
