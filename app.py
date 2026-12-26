@@ -134,11 +134,28 @@ def _derive(chars,gender,qy,qm,birth):
     for i in range(1,13):
         dayun.append(STEMS[(ms+i)%10 if forward else (ms-i)%10]+BRANCHES[(mb+i)%12 if forward else (mb-i)%12])
     now=datetime.now(ZoneInfo("Asia/Hong_Kong")).replace(tzinfo=None)
-    age=(now-birth).days/365.25; start=qy+qm/12
-    idx=int((age-start)//10) if age>=start else -1
+    # 轉運日期精確到年月：出生年月 + 起運年月 + 步數×10年
+    # （只用出生年+起運年會漏計出生月+起運月跨年，計少一年）
+    def _add_months(dt, months):
+        import calendar as _cal
+        _t=dt.year*12+(dt.month-1)+months
+        _y,_m=_t//12,_t%12+1
+        return dt.replace(year=_y,month=_m,day=min(dt.day,_cal.monthrange(_y,_m)[1]))
+    _start=_add_months(birth,qy*12+qm)
+    idx=-1
+    if now>=_start:
+        idx=0
+        while idx+1<len(dayun) and now>=_add_months(_start,(idx+1)*120):
+            idx+=1
     luck=list(dayun[idx]) if 0<=idx<len(dayun) else ["",""]
+    _ni=idx+1
+    next_dayun=dayun[_ni] if 0<=_ni<len(dayun) else ""
+    _next_dt=_add_months(birth,qy*12+qm+_ni*120) if next_dayun else None
+    next_year=_next_dt.year if _next_dt else None
+    next_month=_next_dt.month if _next_dt else None
     return dict(pillars=list(chars),strength=strength,fav=fav,avoid=avoid,luck=luck,
-                direction="順行" if forward else "逆行",dayun=dayun)
+                direction="順行" if forward else "逆行",dayun=dayun,
+                next_dayun=next_dayun,next_year=next_year,next_month=next_month)
 
 st.title("八字個人分析")
 # view=input 顯示出生資料輸入；view=chart 只顯示四柱和功能選項
@@ -305,7 +322,7 @@ if _view=="chart" and st.button("開始個人分析", type="primary", use_contai
     st.session_state["show_result"] = _open
     if st.session_state["show_result"]:
         st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
-                                          fav=list(fav), avoid=list(avoid), luck=list(luck))
+                                          fav=list(fav), avoid=list(avoid), luck=list(luck), next_dayun=_eff.get("next_dayun",""), next_year=_eff.get("next_year"))
 
 if _view=="chart" and st.button("本年運程", type="primary", use_container_width=True,
              disabled=bool(bad or overlap)):
@@ -315,7 +332,7 @@ if _view=="chart" and st.button("本年運程", type="primary", use_container_wi
     st.session_state["show_year"] = _open
     if st.session_state["show_year"]:
         st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
-                                          fav=list(fav), avoid=list(avoid), luck=list(luck))
+                                          fav=list(fav), avoid=list(avoid), luck=list(luck), next_dayun=_eff.get("next_dayun",""), next_year=_eff.get("next_year"))
 
 if _view=="chart" and st.button("明年運程", type="primary", use_container_width=True,
              disabled=bool(bad or overlap)):
@@ -325,7 +342,7 @@ if _view=="chart" and st.button("明年運程", type="primary", use_container_wi
     st.session_state["show_next_year"] = _open
     if st.session_state["show_next_year"]:
         st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
-                                          fav=list(fav), avoid=list(avoid), luck=list(luck))
+                                          fav=list(fav), avoid=list(avoid), luck=list(luck), next_dayun=_eff.get("next_dayun",""), next_year=_eff.get("next_year"))
 
 if _view=="chart" and st.button("返回主頁", type="primary", use_container_width=True):
     st.session_state["view"]="input"
@@ -465,7 +482,17 @@ if st.session_state.get("show_result") and "result" in st.session_state:
             parts.append(f"本年{ystem}{ybranch}流年，{''.join(dict.fromkeys(ybad))}為忌，宜保守，重要決定三思")
         else:
             parts.append(f"本年{ystem}{ybranch}流年，運勢平穩，宜按部就班")
-        if avoid:
+        _nd=r.get("next_dayun",""); _ny=r.get("next_year")
+        if _nd and _ny:
+            _nels=[STEM_EL[_nd[0]],BRANCH_EL[_nd[1]]]
+            _nbad=[e for e in _nels if e in avoid]; _ngood=[e for e in _nels if e in fav]
+            if _nbad and not _ngood:
+                parts.append(f"{_ny}年轉{_nd}大運，{''.join(dict.fromkeys(_nbad))}運要保守")
+            elif _ngood and not _nbad:
+                parts.append(f"{_ny}年轉{_nd}大運，{''.join(dict.fromkeys(_ngood))}幫身，運勢較順")
+            else:
+                parts.append(f"{_ny}年轉{_nd}大運，吉凶參半，宜穩中求進")
+        elif avoid:
             parts.append(f"之後行{''.join(avoid)}運要保守")
         W("本年大運", "；".join(parts) + "。")
     c1, c2 = st.columns(2)
