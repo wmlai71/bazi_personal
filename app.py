@@ -42,8 +42,8 @@ st.markdown(
     "<style>h1{white-space:nowrap;font-size:1.7rem!important}"
     "[data-testid='stHorizontalBlock']{flex-wrap:nowrap!important}"
     "[data-testid='stHorizontalBlock']>[data-testid='stColumn']{min-width:0!important}"
-    "div[data-baseweb='popover'] ul{max-height:10vh!important}"
-    "div[data-baseweb='popover'] li{padding-top:2px!important;padding-bottom:2px!important}"
+    "div[data-baseweb='popover'] ul{max-height:126px!important}div[data-baseweb='popover'] li{white-space:nowrap!important}"
+    "div[data-baseweb='popover'] li{padding-top:2px!important;padding-bottom:2px!important}button p{white-space:nowrap!important}input{font-size:16px!important}div[data-baseweb='select'] div{font-size:16px!important}"
     "</style>", unsafe_allow_html=True)
 try:
     from streamlit_js import st_js
@@ -69,105 +69,187 @@ try:
 except Exception:
     pass
 
-st.title("八字個人分析")
-st.markdown(
-    "**1.** 先前往排盤網站，輸入出生農曆或西曆查詢八字。性別要選正確，會影響大運。在網站結果找四柱，另在「基本」內找身強／身弱、喜用神、忌神，和在「大運」內找出對應現行大運，記下之後返回本頁輸入。\n\n"
-    "**2.** 查詢後可先截圖保存結果，對照截圖輸入：四柱八個字、身旺／身弱、"
-    "喜用／忌神、現行大運（如不測運程，可不輸入）。\n\n"
-    "**3.** 按「開始個人分析」、「本年運程」或「明年運程」。"
-)
-st.link_button("前往排盤網站查詢八字",
-               "https://tool-1.techhongce.com/index?user=course",
-               use_container_width=True)
 
+# ---- 獨立排盤（已與第三方核對：四柱/大運/起運/身強弱/喜忌）----
+import sxtwl
+_HIDDEN={"子":"癸","丑":"己癸辛","寅":"甲丙戊","卯":"乙","辰":"戊乙癸","巳":"丙戊庚",
+"午":"丁己","未":"己丁乙","申":"庚壬戊","酉":"辛","戌":"戊辛丁","亥":"壬甲"}
+def _paipan(y,m,d,hour,gender,calendar,leap=False,minute=0):
+    day=sxtwl.fromLunar(y,m,d,leap) if calendar=="lunar" else sxtwl.fromSolar(y,m,d)
+    yg,mg,dg=day.getYearGZ(),day.getMonthGZ(),day.getDayGZ()
+    sy,sm,sd=day.getSolarYear(),day.getSolarMonth(),day.getSolarDay()
+    if hour>=23:
+        from datetime import date,timedelta
+        nd=date(sy,sm,sd)+timedelta(days=1)
+        dg=sxtwl.fromSolar(nd.year,nd.month,nd.day).getDayGZ()
+    hb=(hour+1)//2%12; hs=(dg.tg%5*2+hb)%10
+    pil=[(yg.tg,yg.dz),(mg.tg,mg.dz),(dg.tg,dg.dz),(hs,hb)]
+    yang=pil[0][0]%2==0
+    forward=(yang and gender=="男") or (not yang and gender=="女")
+    # 起運：順行到下一個節，逆行到上一個節，3日折1年
+    from datetime import datetime as _dt,timedelta as _td
+    birth=_dt(sy,sm,sd,hour,minute); jies=[]
+    for yy in (sy-1,sy,sy+1):
+        for info in sxtwl.getJieQiByYear(yy):
+            if info.jqIndex%2==1:
+                jies.append(_dt(2000,1,1,12)+_td(days=info.jd-2451545.0))
+    jies.sort()
+    days=((min(x for x in jies if x>birth)-birth) if forward else (birth-max(x for x in jies if x<birth))).total_seconds()/86400
+    qy=int(days//3); qm=int((days-qy*3)*4)
+    chars=[c for a,b in pil for c in (STEMS[a],BRANCHES[b])]
+    out=_derive(chars,gender,qy,qm,birth)
+    out.update(qy=qy,qm=qm,birth=birth)
+    return out
+
+def _derive(chars,gender,qy,qm,birth):
+    # 按四柱八個字計身強弱、喜忌、大運方向同現行大運（人手改字後重計）
+    pil=[(STEMS.index(chars[i*2]),BRANCHES.index(chars[i*2+1])) for i in range(4)]
+    day_el=STEM_EL[STEMS[pil[2][0]]]; gen=ELS[(ELS.index(day_el)-1)%5]
+    mel=BRANCH_EL[BRANCHES[pil[1][1]]]; score=0
+    if mel==day_el: score+=40
+    elif mel==gen: score+=30
+    elif ELS[(ELS.index(day_el)+1)%5]==mel: score-=20
+    elif ELS[(ELS.index(day_el)+2)%5]==mel: score-=25
+    else: score-=30
+    for i,(a,b) in enumerate(pil):
+        if i!=2:
+            el=STEM_EL[STEMS[a]]
+            score+=10 if el==day_el else 8 if el==gen else -6 if ELS[(ELS.index(day_el)+2)%5]==el else -8 if ELS[(ELS.index(day_el)+3)%5]==el else -4
+        for j,h in enumerate(_HIDDEN[BRANCHES[b]]):
+            el=STEM_EL[h]; w=(12,6,3)[j]
+            score+=w if el==day_el else w*0.8 if el==gen else -w*0.5 if ELS[(ELS.index(day_el)+2)%5]==el else -w*0.6 if ELS[(ELS.index(day_el)+3)%5]==el else -w*0.3
+    strength="身旺" if score>0 else "身弱"
+    if strength=="身旺":
+        fav=[ELS[(ELS.index(day_el)+1)%5],ELS[(ELS.index(day_el)+2)%5]]; avoid=[day_el]
+    else:
+        fav=[gen,day_el]
+        counts={e:0 for e in ELS}
+        for a,b in pil:
+            counts[STEM_EL[STEMS[a]]]+=2
+            for h in _HIDDEN[BRANCHES[b]]: counts[STEM_EL[h]]+=1
+        cands=[ELS[(ELS.index(day_el)+1)%5],ELS[(ELS.index(day_el)+3)%5]]
+        avoid=[mel if mel in cands else max(cands,key=lambda e:counts[e])]
+    yang=pil[0][0]%2==0
+    forward=(yang and gender=="男") or (not yang and gender=="女")
+    ms,mb=pil[1]; dayun=[]
+    for i in range(1,13):
+        dayun.append(STEMS[(ms+i)%10 if forward else (ms-i)%10]+BRANCHES[(mb+i)%12 if forward else (mb-i)%12])
+    now=datetime.now(ZoneInfo("Asia/Hong_Kong")).replace(tzinfo=None)
+    age=(now-birth).days/365.25; start=qy+qm/12
+    idx=int((age-start)//10) if age>=start else -1
+    luck=list(dayun[idx]) if 0<=idx<len(dayun) else ["",""]
+    return dict(pillars=list(chars),strength=strength,fav=fav,avoid=avoid,luck=luck,
+                direction="順行" if forward else "逆行",dayun=dayun)
+
+st.title("八字個人分析")
+st.markdown("先選擇農曆或西曆，再輸入出生年月日時分和性別，按「排盤」即顯示四柱、身強弱、喜用忌神和現行大運。")
 if "saved_inputs" not in st.session_state:
     try:
         from streamlit_js import st_js as _in
-        _res = _in("return JSON.stringify({v: localStorage.getItem('bazi_personal_inputs')});",
-                   key="ls_load_inputs")
+        _res=_in("return JSON.stringify({v: localStorage.getItem('bazi_personal_birth')});",key="ls_load_birth")
     except Exception:
-        _res = ""
-    _raw = _res[0] if isinstance(_res, (list, tuple)) and _res else _res
+        _res=""
+    _raw=_res[0] if isinstance(_res,(list,tuple)) and _res else _res
     if not _raw:
         st.caption("正在載入上次輸入……"); st.stop()
     try:
-        _w = json.loads(_raw); _inner = _w.get("v") if isinstance(_w, dict) else None
-        st.session_state["saved_inputs"] = json.loads(_inner) if _inner else {}
+        _w=json.loads(_raw); _inner=_w.get("v") if isinstance(_w,dict) else None
+        st.session_state["saved_inputs"]=json.loads(_inner) if _inner else {}
     except Exception:
         st.caption("正在載入上次輸入……"); st.stop()
-_saved = st.session_state["saved_inputs"]
-defaults = _saved.get("pillars") or list("己巳丙子丙寅甲午")
-labels = ["年柱", "月柱", "日柱", "時柱"]
-if "chars" not in st.session_state:
-    st.session_state.chars = list(defaults)
-pillars = list(st.session_state.chars)
-cols = st.columns(4)
-for p in range(4):
-    with cols[p]:
-        st.caption(labels[p])
-        if st.button(pillars[p*2], key=f"btn_{p*2}", use_container_width=True):
-            st.session_state.editing = p*2
-        if st.button(pillars[p*2+1], key=f"btn_{p*2+1}", use_container_width=True):
-            st.session_state.editing = p*2+1
-_editing = st.session_state.get("editing")
-if _editing is not None:
-    _opts = list(STEMS) if _editing % 2 == 0 else list(BRANCHES)
-    st.caption(f"選擇{labels[_editing//2]}{'天干' if _editing % 2 == 0 else '地支'}")
-    _gcols = st.columns(6)
-    for _i, _ch in enumerate(_opts):
-        if _gcols[_i % 6].button(_ch, key=f"pick_{_editing}_{_ch}", use_container_width=True,
-                                 type="primary" if _ch == pillars[_editing] else "secondary"):
-            st.session_state.chars[_editing] = _ch
-            st.session_state.editing = None
-            st.rerun()
-strength = st.pills("身強弱", ["身旺", "身弱", "中和"], default=_saved.get("strength") or "身旺")
-fav = st.pills("喜用神", ELS, selection_mode="multi", default=_saved.get("fav") or ["土", "金"]) or []
-avoid = st.pills("忌神", ELS, selection_mode="multi", default=_saved.get("avoid") or ["火"]) or []
-luck_cols = st.columns(2)
-_ls = _saved.get("luck") or ["", ""]
-if "luck_chars" not in st.session_state:
-    st.session_state.luck_chars = [_ls[0] if len(_ls[0]) == 1 and _ls[0] in STEMS else "未輸入",
-                                   _ls[1] if len(_ls[1]) == 1 and _ls[1] in BRANCHES else "未輸入"]
-luck_stem, luck_branch = st.session_state.luck_chars
-luck_cols[0].caption("現行大運天干")
-luck_cols[1].caption("現行大運地支")
-if luck_cols[0].button(luck_stem, key="btn_luck0", use_container_width=True):
-    st.session_state.editing_luck = 0
-if luck_cols[1].button(luck_branch, key="btn_luck1", use_container_width=True):
-    st.session_state.editing_luck = 1
-_el = st.session_state.get("editing_luck")
-if _el is not None:
-    _opts = ["未輸入"] + (list(STEMS) if _el == 0 else list(BRANCHES))
-    st.caption("選擇現行大運" + ("天干" if _el == 0 else "地支"))
-    _gcols = st.columns(6)
-    for _i, _ch in enumerate(_opts):
-        if _gcols[_i % 6].button(_ch, key=f"pick_luck_{_el}_{_ch}", use_container_width=True):
-            st.session_state.luck_chars[_el] = _ch
-            st.session_state.editing_luck = None
-            st.rerun()
-luck = ["" if luck_stem == "未輸入" else luck_stem,
-        "" if luck_branch == "未輸入" else luck_branch]
-
-_inputs_now = {"pillars": pillars, "strength": strength, "fav": fav, "avoid": avoid, "luck": luck}
-if st.session_state.get("inputs_snapshot") != _inputs_now:
-    st.session_state["inputs_snapshot"] = _inputs_now
+_saved=st.session_state["saved_inputs"]
+st.subheader("出生資料")
+st.markdown("**第一步：先選擇曆法**")
+calendar_label=st.pills("曆法",["農曆","西曆"],default=_saved.get("calendar_label") or "西曆",
+                        label_visibility="collapsed")
+gender=st.pills("性別",["男","女"],default=_saved.get("gender") or "男")
+_bh0=int(_saved.get("bh") if _saved.get("bh") is not None else 12)
+_bmin0=int(_saved.get("bmin") if _saved.get("bmin") is not None else 0)
+_n1,_n2,_n3,_n4,_n5=st.columns([1.4,1,1,1.3,1])
+by=_n1.number_input("年",1900,2100,int(_saved.get("by") or 1990),step=1)
+bm=_n2.number_input("月",1,12,int(_saved.get("bm") or 1),step=1)
+bd=_n3.number_input("日",1,31,int(_saved.get("bd") or 1),step=1)
+_hour_opts=[f"{_h} {BRANCHES[(_h+1)//2%12]}時" for _h in range(24)]
+_hour_sel=_n4.selectbox("時",_hour_opts,index=_bh0,key="bh_select")
+bh=int(_hour_sel.split()[0])
+_min_opts=[f"{_mi}分" for _mi in range(60)]
+_min_sel=_n5.selectbox("分",_min_opts,index=_bmin0,key="bmin_select")
+bmin=int(_min_sel[:-1])
+leap=st.checkbox("閏月（農曆閏月才選）",value=bool(_saved.get("leap"))) if calendar_label=="農曆" else False
+_birth=dict(calendar_label=calendar_label,gender=gender,by=int(by),bm=int(bm),bd=int(bd),bh=int(bh),bmin=int(bmin),leap=bool(leap))
+if st.button("排盤",type="primary",use_container_width=True):
+    st.session_state["birth"]=_birth
+    st.session_state.pop("manual_pillars",None); st.session_state.pop("editing_char",None)
+    st.session_state["show_result"]=st.session_state["show_year"]=st.session_state["show_next_year"]=False
     try:
         from streamlit_js import st_js as _save
-        _c = st.session_state.get("ls_input_counter", 0) + 1
-        st.session_state["ls_input_counter"] = _c
-        _payload = json.dumps(_inputs_now, ensure_ascii=False)
-        _save(f"localStorage.setItem('bazi_personal_inputs', {json.dumps(_payload)}); return true;",
-              key=f"ls_save_inputs_{_c}")
+        _c=st.session_state.get("ls_birth_counter",0)+1; st.session_state["ls_birth_counter"]=_c
+        _payload=json.dumps(_birth,ensure_ascii=False)
+        _save(f"localStorage.setItem('bazi_personal_birth', {json.dumps(_payload)}); return true;",key=f"ls_save_birth_{_c}")
     except Exception:
         pass
+_birth_use=st.session_state.get("birth") or (_saved if _saved.get("by") else _birth)
+try:
+    _chart=_paipan(_birth_use["by"],_birth_use["bm"],_birth_use["bd"],_birth_use["bh"],
+                   _birth_use["gender"],"lunar" if _birth_use["calendar_label"]=="農曆" else "solar",
+                   bool(_birth_use.get("leap")),int(_birth_use.get("bmin") or 0))
+    _chart_ok=True
+except Exception:
+    _chart_ok=False; _chart=None
+    st.error("出生日期不正確，請重新輸入。")
+if _chart_ok:
+    _manual=st.session_state.get("manual_pillars")
+    if _manual:
+        _eff=_derive(_manual,_birth_use["gender"],_chart["qy"],_chart["qm"],_chart["birth"])
+    else:
+        _eff=_chart
+    pillars=_eff["pillars"]; strength=_eff["strength"]; fav=_eff["fav"]; avoid=_eff["avoid"]; luck=_eff["luck"]
+    _labels=["年柱","月柱","日柱","時柱"]
+    with st.container(border=True):
+        _cols=st.columns([1,1,1,1,1])
+        _cols[0].caption("")
+        for _pos,_pi in enumerate((3,2,1,0)):
+            _cols[_pos+1].markdown(f"<div style='text-align:center;color:#6b7280'>{_labels[_pi]}</div>",
+                                   unsafe_allow_html=True)
+        for _row,_kind in enumerate(("天干","地支")):
+            _cols=st.columns([1,1,1,1,1])
+            _cols[0].markdown(f"<div style='text-align:center;color:#6b7280;padding-top:8px'>{_kind}</div>",
+                              unsafe_allow_html=True)
+            for _pos,_pi in enumerate((3,2,1,0)):
+                _idx=_pi*2+_row
+                if _cols[_pos+1].button(f"**{pillars[_idx]}**",key=f"char_{_idx}",
+                                        use_container_width=True,
+                                        type="primary" if _idx==4 else "secondary"):
+                    st.session_state["editing_char"]=_idx
+        st.markdown(
+            f"日主{pillars[4]}{STEM_EL[pillars[4]]}，{strength}，"
+            f"喜用{'、'.join(fav)}，忌神{'、'.join(avoid)}。<br>"
+            f"大運{_eff['direction']}，出生後 {_chart['qy']} 年 {_chart['qm']} 月起運，"
+            f"現行大運{''.join(luck) if all(luck) else '未起運'}。",unsafe_allow_html=True)
+    st.caption("如需修正八字，可按四柱中的字直接修改，身強弱、喜用忌神和現行大運會按修改後的四柱重新計算。")
+    _editing=st.session_state.get("editing_char")
+    if _editing is not None:
+        _opts=list(STEMS) if _editing%2==0 else list(BRANCHES)
+        st.caption(f"選擇{_labels[_editing//2]}{'天干' if _editing%2==0 else '地支'}")
+        _gcols=st.columns(6)
+        for _i,_ch in enumerate(_opts):
+            if _gcols[_i%6].button(_ch,key=f"pick_char_{_editing}_{_ch}",use_container_width=True,
+                                   type="primary" if _ch==pillars[_editing] else "secondary"):
+                _new=list(pillars); _new[_editing]=_ch
+                st.session_state["manual_pillars"]=_new
+                st.session_state.pop("editing_char",None)
+                st.rerun()
+        if st.button("取消修改",key="cancel_edit_char",use_container_width=True):
+            st.session_state.pop("editing_char",None); st.rerun()
+    _bad_pil=[_labels[q] for q in range(4)
+              if STEMS.index(pillars[q*2])%2!=BRANCHES.index(pillars[q*2+1])%2]
+    if _bad_pil:
+        st.error("、".join(_bad_pil)+"干支組合不正確，請重新選擇。")
+else:
+    _bad_pil=[]
+bad=_bad_pil if _chart_ok else ["出生日期"]
+overlap=[]
 
-bad = [labels[q] for q in range(4)
-       if STEMS.index(pillars[q*2]) % 2 != BRANCHES.index(pillars[q*2+1]) % 2]
-overlap = sorted(set(fav) & set(avoid))
-if bad:
-    st.error("、".join(bad) + "干支組合不正確，請按照網站結果重新選擇。")
-if overlap:
-    st.error("、".join(overlap) + "同時選了喜用和忌神，請只保留一邊。")
 
 if st.button("開始個人分析", type="primary", use_container_width=True,
              disabled=bool(bad or overlap)):
@@ -370,9 +452,10 @@ if st.session_state.get("show_result") and "result" in st.session_state:
         W("健康留意", "留意" + "；".join(EL_INFO[e]["health"] for e in weak_els) +
                  "。保持規律作息和適量運動。")
 
+    if st.button("關閉", key="close_result", type="primary", use_container_width=True):
+        st.session_state["show_result"] = False
+        st.rerun()
     try:
-        st.button("關閉", key="close_result", type="primary", use_container_width=True,
-                  on_click=lambda: st.session_state.update({"show_result": False}))
         st.download_button("下載 PDF", make_pdf("八字個人分析", sub_line, pdf_sections),
                            file_name="bazi-personal-analysis.pdf",
                            mime="application/pdf", use_container_width=True)
@@ -427,7 +510,18 @@ def show_fortune(offset, word, title, dl_key):
                           "金":"申、酉月","水":"亥、子月"}
         good_months = "、".join(month_branches[e] for e in fav) or "未輸入"
         bad_months = "、".join(month_branches[e] for e in avoid) or "未輸入"
-        months = f"較順月份：{good_months}。\n\n較弱月份：{bad_months}，重要決定避開。"
+        if ygood and not ybad:
+            year_note = (f"{word}流年{ystem}{ybranch}{''.join(dict.fromkeys(ygood))}旺幫身，"
+                         f"較順月份特別順，適合推進重要計劃；較弱月份有流年幫身，"
+                         f"弱的程度較輕，但重要決定仍宜避開。")
+        elif ybad and not ygood:
+            year_note = (f"{word}流年{ystem}{ybranch}{''.join(dict.fromkeys(ybad))}為忌，"
+                         f"較弱月份要特別留意，重要決定避開；較順月份仍可把握，"
+                         f"但不宜冒進。")
+        else:
+            year_note = (f"{word}流年{ystem}{ybranch}運勢平穩，較順月份適合推進計劃，"
+                         f"較弱月份宜保守，重要決定避開。")
+        months = (f"較順月份：{good_months}。\n\n較弱月份：{bad_months}。\n\n{year_note}")
         year_sections = [("整體", overall), ("財運", wealth), ("事業", career),
                          ("感情人緣", love), ("健康", health), ("留意月份", months)]
 
@@ -481,9 +575,10 @@ def show_fortune(offset, word, title, dl_key):
         for t, text in year_sections:
             with st.container(border=True):
                 st.markdown(f"**{t}**"); st.write(text)
+        if st.button("關閉", key=f"close_{dl_key}", type="primary", use_container_width=True):
+            st.session_state["show_year" if offset == 0 else "show_next_year"] = False
+            st.rerun()
         try:
-            st.button("關閉", key=f"close_{dl_key}", type="primary", use_container_width=True,
-                      on_click=lambda k=("show_year" if offset == 0 else "show_next_year"): st.session_state.update({k: False}))
             st.download_button("下載 PDF", make_pdf(title, sub_y, year_sections),
                                file_name=f"bazi-{dl_key}.pdf",
                                mime="application/pdf", use_container_width=True,
