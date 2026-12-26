@@ -76,7 +76,9 @@ except Exception:
 import sxtwl
 _HIDDEN={"子":"癸","丑":"己癸辛","寅":"甲丙戊","卯":"乙","辰":"戊乙癸","巳":"丙戊庚",
 "午":"丁己","未":"己丁乙","申":"庚壬戊","酉":"辛","戌":"戊辛丁","亥":"壬甲"}
-def _paipan(y,m,d,hour,gender,calendar,leap=False,minute=0):
+def _paipan(y,m,d,hour,gender,calendar,leap=False,minute=0,unknown=False):
+    if unknown:
+        hour,minute=12,0  # 時辰未知：起運按中午12時約算
     day=sxtwl.fromLunar(y,m,d,leap) if calendar=="lunar" else sxtwl.fromSolar(y,m,d)
     yg,mg,dg=day.getYearGZ(),day.getMonthGZ(),day.getDayGZ()
     sy,sm,sd=day.getSolarYear(),day.getSolarMonth(),day.getSolarDay()
@@ -99,13 +101,16 @@ def _paipan(y,m,d,hour,gender,calendar,leap=False,minute=0):
     days=((min(x for x in jies if x>birth)-birth) if forward else (birth-max(x for x in jies if x<birth))).total_seconds()/86400
     qy=int(days//3); qm=int((days-qy*3)*4)
     chars=[c for a,b in pil for c in (STEMS[a],BRANCHES[b])]
+    if unknown:
+        chars[6]=chars[7]="未知"  # 只用年月日六字，時柱不計
     out=_derive(chars,gender,qy,qm,birth)
     out.update(qy=qy,qm=qm,birth=birth)
     return out
 
 def _derive(chars,gender,qy,qm,birth):
     # 按四柱八個字計身強弱、喜忌、大運方向同現行大運（人手改字後重計）
-    pil=[(STEMS.index(chars[i*2]),BRANCHES.index(chars[i*2+1])) for i in range(4)]
+    pil=[(STEMS.index(chars[i*2]),BRANCHES.index(chars[i*2+1]))
+         if chars[i*2] in STEMS and chars[i*2+1] in BRANCHES else None for i in range(4)]
     day_el=STEM_EL[STEMS[pil[2][0]]]; gen=ELS[(ELS.index(day_el)-1)%5]
     mel=BRANCH_EL[BRANCHES[pil[1][1]]]; score=0
     if mel==day_el: score+=40
@@ -113,7 +118,9 @@ def _derive(chars,gender,qy,qm,birth):
     elif ELS[(ELS.index(day_el)+1)%5]==mel: score-=20
     elif ELS[(ELS.index(day_el)+2)%5]==mel: score-=25
     else: score-=30
-    for i,(a,b) in enumerate(pil):
+    for i,_p in enumerate(pil):
+        if _p is None: continue  # 時辰未知，時柱不計分
+        a,b=_p
         if i!=2:
             el=STEM_EL[STEMS[a]]
             score+=10 if el==day_el else 8 if el==gen else -6 if ELS[(ELS.index(day_el)+2)%5]==el else -8 if ELS[(ELS.index(day_el)+3)%5]==el else -4
@@ -188,7 +195,8 @@ for _k,_v in (("f_calendar",_saved.get("calendar_label") or "西曆"),
               ("f_bd",str(int(_saved.get("bd") or 1))),
               ("f_bh",int(_saved.get("bh") if _saved.get("bh") is not None else 12)),
               ("f_bmin",int(_saved.get("bmin") if _saved.get("bmin") is not None else 0)),
-              ("f_leap",bool(_saved.get("leap")))):
+              ("f_leap",bool(_saved.get("leap"))),
+              ("f_unknown",bool(_saved.get("unknown")))):
     if _k not in st.session_state:
         st.session_state[_k]=_v
 if _view=="input":
@@ -206,8 +214,9 @@ if _view=="input":
         bd=_n3.text_input("日",key="f_bd")
         # 時分用上下轉選，只寫數字
         _n4,_n5=st.columns([1,1])
-        bh=_n4.selectbox("時",list(range(24)),key="f_bh",format_func=lambda _h:f"{_h}")
-        bmin=_n5.selectbox("分",list(range(60)),key="f_bmin",format_func=lambda _m:f"{_m}")
+        bh=_n4.selectbox("時",list(range(24)),key="f_bh",format_func=lambda _h:f"{_h}",disabled=bool(st.session_state.get("f_unknown")))
+        bmin=_n5.selectbox("分",list(range(60)),key="f_bmin",format_func=lambda _m:f"{_m}",disabled=bool(st.session_state.get("f_unknown")))
+        unknown=st.checkbox("時辰未知（只用年月日分析）",key="f_unknown")
         leap=st.checkbox("閏月（農曆閏月才選）",key="f_leap")
         _submitted=st.form_submit_button("排盤",type="primary",use_container_width=True)
     st.caption("可直接按排盤後輸入四柱八字。")
@@ -221,6 +230,7 @@ else:
     bh=int(_b["bh"]) if _b.get("bh") is not None else (int(st.session_state.get("f_bh") or 0) if st.session_state.get("f_bh") is not None else 12)
     bmin=int(_b["bmin"]) if _b.get("bmin") is not None else int(st.session_state.get("f_bmin") or 0)
     leap=bool(_b.get("leap")) if _b else bool(st.session_state.get("f_leap"))
+    unknown=bool(_b.get("unknown")) if _b else bool(st.session_state.get("f_unknown"))
     _submitted=False
 def _parse_ymd(_y,_m,_d):
     try:
@@ -235,7 +245,7 @@ if _ymd is None:
     _by,_bm,_bd=(int(_saved.get("by") or 1990),int(_saved.get("bm") or 1),int(_saved.get("bd") or 1))
 else:
     _by,_bm,_bd=_ymd
-_birth=dict(calendar_label=calendar_label,gender=gender,by=_by,bm=_bm,bd=_bd,bh=int(bh),bmin=int(bmin),leap=bool(leap) and calendar_label=="農曆")
+_birth=dict(calendar_label=calendar_label,gender=gender,by=_by,bm=_bm,bd=_bd,bh=int(bh),bmin=int(bmin),leap=bool(leap) and calendar_label=="農曆",unknown=bool(unknown))
 if _submitted and _ymd is None:
     st.error("出生年月日輸入不正確，請輸入數字：年 1900 至 2100、月 1 至 12、日 1 至 31。")
 if _submitted and _ymd is not None:
@@ -257,7 +267,8 @@ _birth_use=st.session_state.get("birth") or (_saved if _saved.get("by") else _bi
 try:
     _chart=_paipan(_birth_use["by"],_birth_use["bm"],_birth_use["bd"],_birth_use["bh"],
                    _birth_use["gender"],"lunar" if _birth_use["calendar_label"]=="農曆" else "solar",
-                   bool(_birth_use.get("leap")),int(_birth_use.get("bmin") or 0))
+                   bool(_birth_use.get("leap")),int(_birth_use.get("bmin") or 0),
+                   unknown=bool(_birth_use.get("unknown")))
     _chart_ok=True
 except Exception:
     _chart_ok=False; _chart=None
@@ -299,7 +310,9 @@ if _chart_ok and _view=="chart":
             f"日主{pillars[4]}{STEM_EL[pillars[4]]}，{strength}，"
             f"喜用{'、'.join(fav)}，忌神{'、'.join(avoid)}。<br>"
             f"大運{_eff['direction']}，出生後 {_chart['qy']} 年 {_chart['qm']} 月起運，"
-            f"現行大運{''.join(luck) if all(luck) else '未起運'}。",unsafe_allow_html=True)
+            f"現行大運{''.join(luck) if all(luck) else '未起運'}。"
+            + ("<br>時辰未知，只用年月日分析，起運按中午12時約算，只供參考。"
+               if "未知" in pillars else ""),unsafe_allow_html=True)
     st.caption("如需修正八字，可按四柱中的字直接修改，身強弱、喜用忌神和現行大運會按修改後的四柱重新計算。")
     with st.container(border=True):
         st.markdown("**身強弱及喜用忌神（可人手修改）**")
@@ -326,7 +339,8 @@ if _chart_ok and _view=="chart":
         if st.button("取消修改",key="cancel_edit_char",use_container_width=True):
             st.session_state.pop("editing_char",None); st.rerun()
     _bad_pil=[_labels[q] for q in range(4)
-              if STEMS.index(pillars[q*2])%2!=BRANCHES.index(pillars[q*2+1])%2]
+              if pillars[q*2] in STEMS and pillars[q*2+1] in BRANCHES
+              and STEMS.index(pillars[q*2])%2!=BRANCHES.index(pillars[q*2+1])%2]
     if _bad_pil:
         st.error("、".join(_bad_pil)+"干支組合不正確，請重新選擇。")
 else:
@@ -345,7 +359,7 @@ if _view=="chart" and st.button("開始個人分析", type="primary", use_contai
     st.session_state["show_result"] = _open
     if st.session_state["show_result"]:
         st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
-                                          fav=list(fav), avoid=list(avoid), luck=list(luck), next_dayun=_eff.get("next_dayun",""), next_year=_eff.get("next_year"))
+                                          fav=list(fav), avoid=list(avoid), luck=list(luck), next_dayun=_eff.get("next_dayun",""), next_year=_eff.get("next_year"), unknown=("未知" in pillars))
 
 if _view=="chart" and st.button("本年運程", type="primary", use_container_width=True,
              disabled=bool(bad or overlap)):
@@ -355,7 +369,7 @@ if _view=="chart" and st.button("本年運程", type="primary", use_container_wi
     st.session_state["show_year"] = _open
     if st.session_state["show_year"]:
         st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
-                                          fav=list(fav), avoid=list(avoid), luck=list(luck), next_dayun=_eff.get("next_dayun",""), next_year=_eff.get("next_year"))
+                                          fav=list(fav), avoid=list(avoid), luck=list(luck), next_dayun=_eff.get("next_dayun",""), next_year=_eff.get("next_year"), unknown=("未知" in pillars))
 
 if _view=="chart" and st.button("明年運程", type="primary", use_container_width=True,
              disabled=bool(bad or overlap)):
@@ -365,7 +379,7 @@ if _view=="chart" and st.button("明年運程", type="primary", use_container_wi
     st.session_state["show_next_year"] = _open
     if st.session_state["show_next_year"]:
         st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
-                                          fav=list(fav), avoid=list(avoid), luck=list(luck), next_dayun=_eff.get("next_dayun",""), next_year=_eff.get("next_year"))
+                                          fav=list(fav), avoid=list(avoid), luck=list(luck), next_dayun=_eff.get("next_dayun",""), next_year=_eff.get("next_year"), unknown=("未知" in pillars))
 
 if _view=="chart" and st.button("返回主頁", type="primary", use_container_width=True):
     _b=st.session_state.get("birth")
@@ -378,6 +392,7 @@ if _view=="chart" and st.button("返回主頁", type="primary", use_container_wi
         st.session_state["f_bh"]=int(_b["bh"]) if _b.get("bh") is not None else 12
         st.session_state["f_bmin"]=int(_b["bmin"]) if _b.get("bmin") is not None else 0
         st.session_state["f_leap"]=bool(_b.get("leap"))
+        st.session_state["f_unknown"]=bool(_b.get("unknown"))
         st.session_state["saved_inputs"]=_b
     st.session_state["view"]="input"
     st.session_state["show_result"]=st.session_state["show_year"]=st.session_state["show_next_year"]=False
@@ -442,8 +457,10 @@ if st.session_state.get("show_result") and "result" in st.session_state:
     today = datetime.now(ZoneInfo("Asia/Hong_Kong")).date()
     year = today.year - (1 if (today.month, today.day) < (2, 4) else 0)
     ystem, ybranch = STEMS[(year - 4) % 10], BRANCHES[(year - 4) % 12]
+    _unknown = bool(r.get("unknown")) or "未知" in pillars
     sub_line = (f"日主{pillars[4]}{day_el} · {strength} · 喜{''.join(fav) or '未輸入'} · "
-                f"忌{''.join(avoid) or '未輸入'}" + (f" · 大運{''.join(luck)}" if all(luck) else ""))
+                f"忌{''.join(avoid) or '未輸入'}" + (f" · 大運{''.join(luck)}" if all(luck) else "")
+                + (" · 時辰未知，只供參考" if _unknown else ""))
     st.caption(sub_line)
 
     pdf_sections = []
@@ -462,7 +479,7 @@ if st.session_state.get("show_result") and "result" in st.session_state:
     with st.container(border=True):
         st.markdown("**五行份量**")
         counts = {e: 0 for e in ELS}
-        for q in range(4):
+        for q in range(3 if _unknown else 4):
             counts[STEM_EL[pillars[q*2]]] += 1
             counts[BRANCH_EL[pillars[q*2+1]]] += 1
         most = max(counts, key=counts.get)
@@ -479,7 +496,7 @@ if st.session_state.get("show_result") and "result" in st.session_state:
             return {0: "比肩" if same else "劫財", 1: "食神" if same else "傷官",
                     2: "偏財" if same else "正財", 3: "七殺" if same else "正官",
                     4: "偏印" if same else "正印"}[off]
-        gods = [ten_god(pillars[q*2]) for q in (0, 1, 3)]
+        gods = [ten_god(pillars[q*2]) for q in ((0, 1) if _unknown else (0, 1, 3))]
         notes = []
         if any(g in ("正財", "偏財") for g in gods):
             notes.append("財星透干，重視收入和實際成果")
@@ -574,7 +591,8 @@ if st.session_state.get("show_result") and "result" in st.session_state:
                            mime="application/pdf", use_container_width=True)
     except Exception:
         st.caption("PDF 生成失敗，請稍後再試。")
-    st.caption("以上分析按輸入的四柱、身強弱和喜忌推算，只供參考。")
+    st.caption("以上分析按輸入的四柱、身強弱和喜忌推算，只供參考。"
+               + ("時辰未知，只用年月日分析，結果只供參考。" if _unknown else ""))
     st.markdown("<div style='height:90px'></div>", unsafe_allow_html=True)
 
 def show_fortune(offset, word, title, dl_key):
@@ -589,10 +607,12 @@ def show_fortune(offset, word, title, dl_key):
         ybad = [e for e in yels if e in avoid]
         clash = {"子":"午","午":"子","丑":"未","未":"丑","寅":"申","申":"寅",
                  "卯":"酉","酉":"卯","辰":"戌","戌":"辰","巳":"亥","亥":"巳"}
-        clashed = [["年柱","月柱","日柱","時柱"][q] for q in range(4) if clash[pillars[q*2+1]] == ybranch]
+        _unknown = bool(r.get("unknown")) or "未知" in pillars
+        clashed = [["年柱","月柱","日柱","時柱"][q] for q in range(3 if _unknown else 4) if clash[pillars[q*2+1]] == ybranch]
         st.markdown(f"### {title}")
         sub_y = (f"{ystem}{ybranch}流年 · 日主{pillars[4]}{day_el}{strength}"
-                 + (f" · 大運{''.join(luck)}" if all(luck) else ""))
+                 + (f" · 大運{''.join(luck)}" if all(luck) else "")
+                 + (" · 時辰未知，只供參考" if _unknown else ""))
         st.caption(sub_y)
         if ygood and not ybad:
             overall = (f"{ystem}{ybranch}流年，{''.join(dict.fromkeys(ygood))}旺幫身，"
@@ -699,7 +719,8 @@ def show_fortune(offset, word, title, dl_key):
                                key=dl_key)
         except Exception:
             st.caption("PDF 生成失敗，請稍後再試。")
-        st.caption("以上運程按輸入的四柱、身強弱、喜忌和現行大運推算，只供參考。")
+        st.caption("以上運程按輸入的四柱、身強弱、喜忌和現行大運推算，只供參考。"
+                   + ("時辰未知，只用年月日分析，結果只供參考。" if _unknown else ""))
         st.markdown("<div style='height:90px'></div>", unsafe_allow_html=True)
 
 if st.session_state.get("show_year") and "result" in st.session_state:
