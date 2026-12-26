@@ -125,9 +125,10 @@ def _derive(chars,gender,qy,qm,birth):
         # 喜我生、我剋；忌生我、同我
         fav=[ELS[(ELS.index(day_el)+1)%5],ELS[(ELS.index(day_el)+2)%5]]; avoid=[gen,day_el]
     else:
-        # 喜生我、同我；忌我剋、剋我
+        # 喜生我、同我；忌我剋、我生、剋我（三個）
         fav=[gen,day_el]
-        avoid=[ELS[(ELS.index(day_el)+2)%5],ELS[(ELS.index(day_el)+3)%5]]
+        avoid=[ELS[(ELS.index(day_el)+2)%5],ELS[(ELS.index(day_el)+1)%5],
+               ELS[(ELS.index(day_el)+3)%5]]
     yang=pil[0][0]%2==0
     forward=(yang and gender=="男") or (not yang and gender=="女")
     ms,mb=pil[1]; dayun=[]
@@ -656,8 +657,8 @@ def show_fortune(offset, word, title, dl_key):
                   ("福德（吉）", "天德（吉）", "卷舌（凶）"),
                   ("天狗（凶）", "吊客（凶）", "八座（吉）"),
                   ("病符（凶）", "陌越（凶）")]
-        offset = (BRANCHES.index(pillars[1]) - BRANCHES.index(ybranch)) % 12
-        zodiac_stars = list(suijun[offset])
+        _sj_offset = (BRANCHES.index(pillars[1]) - BRANCHES.index(ybranch)) % 12
+        zodiac_stars = list(suijun[_sj_offset])
         year_tianyi = {"甲":"丑未","戊":"丑未","庚":"丑未","乙":"子申","己":"子申",
                        "丙":"亥酉","丁":"亥酉","壬":"卯巳","癸":"卯巳","辛":"寅午"}[ystem]
         if pillars[1] in year_tianyi:
@@ -669,7 +670,7 @@ def show_fortune(offset, word, title, dl_key):
             with st.container(border=True):
                 st.markdown(f"**{t}**"); st.write(text)
         if st.button("關閉", key=f"close_{dl_key}", type="primary", use_container_width=True):
-            st.session_state["show_year" if offset == 0 else "show_next_year"] = False
+            st.session_state["show_year" if dl_key == "dl_year_pdf" else "show_next_year"] = False
             st.rerun()
         try:
             st.download_button("下載 PDF", make_pdf(title, sub_y, year_sections),
