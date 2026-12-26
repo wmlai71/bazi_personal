@@ -242,6 +242,7 @@ if _submitted and _ymd is not None:
     st.session_state["birth"]=_birth
     st.session_state["saved_inputs"]=_birth
     st.session_state.pop("manual_pillars",None); st.session_state.pop("editing_char",None)
+    for _mk in ("m_strength","m_fav","m_avoid"): st.session_state.pop(_mk,None)
     st.session_state["show_result"]=st.session_state["show_year"]=st.session_state["show_next_year"]=False
     try:
         from streamlit_js import st_js as _save
@@ -267,7 +268,16 @@ if _chart_ok and _view=="chart":
         _eff=_derive(_manual,_birth_use["gender"],_chart["qy"],_chart["qm"],_chart["birth"])
     else:
         _eff=_chart
-    pillars=_eff["pillars"]; strength=_eff["strength"]; fav=_eff["fav"]; avoid=_eff["avoid"]; luck=_eff["luck"]
+    pillars=_eff["pillars"]; luck=_eff["luck"]
+    # 身強弱、喜用、忌神可人手修改：首次用程式計算值，之後跟 pills 選擇
+    if "m_strength" not in st.session_state: st.session_state["m_strength"]=_eff["strength"]
+    if "m_fav" not in st.session_state: st.session_state["m_fav"]=list(_eff["fav"])
+    if "m_avoid" not in st.session_state: st.session_state["m_avoid"]=list(_eff["avoid"])
+    strength=st.session_state["m_strength"] or _eff["strength"]
+    fav=list(st.session_state["m_fav"] or [])
+    avoid=list(st.session_state["m_avoid"] or [])
+    if "result" in st.session_state:
+        st.session_state["result"].update(strength=strength,fav=list(fav),avoid=list(avoid))
     _labels=["年柱","月柱","日柱","時柱"]
     with st.container(border=True):
         _cols=st.columns([1,1,1,1,1])
@@ -291,6 +301,15 @@ if _chart_ok and _view=="chart":
             f"大運{_eff['direction']}，出生後 {_chart['qy']} 年 {_chart['qm']} 月起運，"
             f"現行大運{''.join(luck) if all(luck) else '未起運'}。",unsafe_allow_html=True)
     st.caption("如需修正八字，可按四柱中的字直接修改，身強弱、喜用忌神和現行大運會按修改後的四柱重新計算。")
+    with st.container(border=True):
+        st.markdown("**身強弱及喜用忌神（可人手修改）**")
+        st.pills("身強弱",["身旺","身弱"],key="m_strength")
+        st.pills("喜用五行",ELS,key="m_fav",selection_mode="multi")
+        st.pills("忌神五行",ELS,key="m_avoid",selection_mode="multi")
+        _ov=[_e for _e in fav if _e in avoid]
+        if _ov:
+            st.error("、".join(_ov)+"同時選為喜用和忌神，請修正。")
+        st.caption("修改後三項分析及留意月份會按修改後的值計算；返回主頁再按「排盤」，會回復程式計算值。")
     _editing=st.session_state.get("editing_char")
     if _editing is not None:
         _opts=list(STEMS) if _editing%2==0 else list(BRANCHES)
@@ -301,6 +320,7 @@ if _chart_ok and _view=="chart":
                                    type="primary" if _ch==pillars[_editing] else "secondary"):
                 _new=list(pillars); _new[_editing]=_ch
                 st.session_state["manual_pillars"]=_new
+                for _mk in ("m_strength","m_fav","m_avoid"): st.session_state.pop(_mk,None)
                 st.session_state.pop("editing_char",None)
                 st.rerun()
         if st.button("取消修改",key="cancel_edit_char",use_container_width=True):
@@ -314,7 +334,7 @@ else:
 bad=_bad_pil if _chart_ok else ["出生日期"]
 if _view!="chart":
     bad=["未排盤"]
-overlap=[]
+overlap=[_e for _e in fav if _e in avoid] if _view=="chart" and _chart_ok else []
 
 
 if _view=="chart" and st.button("開始個人分析", type="primary", use_container_width=True,
