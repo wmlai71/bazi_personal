@@ -44,7 +44,7 @@ st.markdown(
     "[data-testid='stHorizontalBlock']>[data-testid='stColumn']{min-width:0!important}"
     "button p{white-space:nowrap!important;font-size:16px!important}input{font-size:16px!important}"
     "div[data-baseweb='select'] div{font-size:16px!important;white-space:nowrap!important}"
-    "div[data-baseweb='popover'] ul{max-height:126px!important}"
+    "div[data-baseweb='popover'] ul{max-height:90px!important}"
     "div[data-baseweb='popover'] li{white-space:nowrap!important;font-size:16px!important}"
     "</style>", unsafe_allow_html=True)
 try:
@@ -170,11 +170,12 @@ with st.form("birth_form",border=False):
     calendar_label=st.pills("曆法",["農曆","西曆"],key="f_calendar",
                             label_visibility="collapsed") or st.session_state.get("f_calendar") or "西曆"
     gender=st.pills("性別",["男","女"],key="f_gender") or st.session_state.get("f_gender") or "男"
-    # 年月日縮窄，時分加闊，令分格顯示到數值並按得到
-    _n1,_n2,_n3,_n4,_n5=st.columns([1,1,1,1,1])
+    # 兩行：第一行年月日，第二行時分兩格一樣大夠闊，避免數值截斷
+    _n1,_n2,_n3=st.columns([1.6,1,1])
     by=_n1.number_input("年",1900,2100,step=1,key="f_by")
     bm=_n2.number_input("月",1,12,step=1,key="f_bm")
     bd=_n3.number_input("日",1,31,step=1,key="f_bd")
+    _n4,_n5=st.columns([1,1])
     bh=_n4.selectbox("時",list(range(24)),key="f_bh",
                      format_func=lambda _h:f"{_h}")
     bmin=_n5.selectbox("分",list(range(60)),key="f_bmin",
