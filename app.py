@@ -192,6 +192,7 @@ if _view=="input":
         bmin=_n5.selectbox("分",list(range(60)),key="f_bmin",format_func=lambda _m:f"{_m}")
         leap=st.checkbox("閏月（農曆閏月才選）",key="f_leap")
         _submitted=st.form_submit_button("排盤",type="primary",use_container_width=True)
+    st.caption("可直接按排盤後輸入四柱八字。")
 else:
     calendar_label=st.session_state.get("f_calendar") or "西曆"
     gender=st.session_state.get("f_gender") or "男"
@@ -326,7 +327,7 @@ if _view=="chart" and st.button("明年運程", type="primary", use_container_wi
         st.session_state["result"] = dict(pillars=list(pillars), strength=strength,
                                           fav=list(fav), avoid=list(avoid), luck=list(luck))
 
-if _view=="chart" and st.button("返回主頁", use_container_width=True):
+if _view=="chart" and st.button("返回主頁", type="primary", use_container_width=True):
     st.session_state["view"]="input"
     st.session_state["show_result"]=st.session_state["show_year"]=st.session_state["show_next_year"]=False
     st.session_state.pop("editing_char",None)
