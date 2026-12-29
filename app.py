@@ -107,35 +107,82 @@ def _paipan(y,m,d,hour,gender,calendar,leap=False,minute=0,unknown=False):
     out.update(qy=qy,qm=qm,birth=birth)
     return out
 
+# ---- 格局計分（第八章計分法）----
+_BRANCH_MAIN=[25,100,50,75]
+_LU={"甲":"寅","乙":"卯","丙":"巳","丁":"午","戊":"巳","己":"午","庚":"申","辛":"酉","壬":"亥","癸":"子"}
+_REN={"甲":"卯","乙":"寅","丙":"午","丁":"巳","戊":"午","己":"巳","庚":"酉","辛":"申","壬":"子","癸":"亥"}
+_EL_COLOR={"木":"#16a34a","火":"#dc2626","土":"#ca8a04","金":"#a16207","水":"#2563eb"}
+_TG_SHORT={"比肩":"比","劫財":"劫","食神":"食","傷官":"傷","偏財":"才",
+           "正財":"財","七殺":"殺","正官":"官","偏印":"梟","正印":"印"}
+def _ten_god(day_stem,stem):
+    de,e=STEM_EL[STEMS[day_stem]],STEM_EL[STEMS[stem]]
+    same=(day_stem%2)==(stem%2)
+    rel=(ELS.index(e)-ELS.index(de))%5
+    return {0:"比肩" if same else "劫財",1:"食神" if same else "傷官",
+            2:"偏財" if same else "正財",3:"七殺" if same else "正官",
+            4:"偏印" if same else "正印"}[rel]
+def _geju_scores(pil):
+    raw={e:0 for e in ELS}; ming={e:0 for e in ELS}
+    for i,_p in enumerate(pil):
+        if _p is None: continue  # 時辰未知，時柱不計
+        a,b=_p
+        el=STEM_EL[STEMS[a]]; raw[el]+=5; ming[el]+=5
+        for j,h in enumerate(_HIDDEN[BRANCHES[b]]):
+            hel=STEM_EL[h]
+            pts=_BRANCH_MAIN[i] if j==0 else _BRANCH_MAIN[i]*0.2
+            raw[hel]+=pts
+            if j==0: ming[hel]+=pts
+    total={}
+    for e in ELS:
+        gen=ELS[(ELS.index(e)-1)%5]
+        total[e]=raw[e]+(round(ming[gen]/3) if ming[e]>0 else 0)
+    return total
+def _geju(pil):
+    ds=pil[2][0]; de=STEM_EL[STEMS[ds]]; gen=ELS[(ELS.index(de)-1)%5]
+    total=_geju_scores(pil)
+    yinbi=total[de]+total[gen]; other=sum(total.values())-yinbi
+    ratio=yinbi/(yinbi+other)*100 if yinbi+other else 0
+    if yinbi<=20: level="極弱"
+    elif ratio<45: level="弱"
+    elif ratio<55: level="不弱"
+    elif ratio<65: level="旺"
+    else: level="極旺"
+    mb=BRANCHES[pil[1][1]]; main=_HIDDEN[mb][0]
+    if mb==_LU[STEMS[ds]]: pat="建祿格"
+    elif mb==_REN[STEMS[ds]]: pat="羊刃格"
+    else: pat=_ten_god(ds,STEMS.index(main))+"格"
+    help_els=[de,gen]; drain=[e for e in ELS if e not in help_els]
+    note=""
+    if level in ("極弱","弱"):
+        yong,xi=gen,de
+        ji=[ELS[(ELS.index(de)+3)%5],ELS[(ELS.index(de)+2)%5]]
+        top2=sorted(drain,key=lambda e:-total[e])[:2]
+        if set(top2)!=set(ji):
+            shishang=ELS[(ELS.index(de)+1)%5]
+            note=(f"說明：計分最高為{top2[0]}、{top2[1]}；"
+                  f"{shishang}為食傷制官有功，故忌神取{ji[0]}、{ji[1]}。")
+    elif level in ("旺","極旺"):
+        _s=sorted(drain,key=lambda e:-total[e]); yong,xi=_s[0],_s[1]
+        ji=sorted(help_els,key=lambda e:-total[e])
+    else:
+        order=sorted(ELS,key=lambda e:total[e])
+        yong,xi,ji=order[0],order[1],[order[-1]]
+    if mb in "亥子丑": tiao="冬生寒命，宜火暖局"
+    elif mb in "巳午未": tiao="夏生炎熱，宜水潤局"
+    elif mb in "寅卯辰": tiao="春生木旺，調候次要"
+    else: tiao="秋生金旺，調候次要"
+    return dict(pattern=pat,level=level,ratio=round(ratio),yong=yong,xi=xi,ji=ji,
+                note=note,tiao=tiao,scores={k:round(v) for k,v in total.items()},
+                day_el=de)
+
 def _derive(chars,gender,qy,qm,birth):
     # 按四柱八個字計身強弱、喜忌、大運方向同現行大運（人手改字後重計）
     pil=[(STEMS.index(chars[i*2]),BRANCHES.index(chars[i*2+1]))
          if chars[i*2] in STEMS and chars[i*2+1] in BRANCHES else None for i in range(4)]
-    day_el=STEM_EL[STEMS[pil[2][0]]]; gen=ELS[(ELS.index(day_el)-1)%5]
-    mel=BRANCH_EL[BRANCHES[pil[1][1]]]; score=0
-    if mel==day_el: score+=40
-    elif mel==gen: score+=30
-    elif ELS[(ELS.index(day_el)+1)%5]==mel: score-=20
-    elif ELS[(ELS.index(day_el)+2)%5]==mel: score-=25
-    else: score-=30
-    for i,_p in enumerate(pil):
-        if _p is None: continue  # 時辰未知，時柱不計分
-        a,b=_p
-        if i!=2:
-            el=STEM_EL[STEMS[a]]
-            score+=10 if el==day_el else 8 if el==gen else -6 if ELS[(ELS.index(day_el)+2)%5]==el else -8 if ELS[(ELS.index(day_el)+3)%5]==el else -4
-        for j,h in enumerate(_HIDDEN[BRANCHES[b]]):
-            el=STEM_EL[h]; w=(12,6,3)[j]
-            score+=w if el==day_el else w*0.8 if el==gen else -w*0.5 if ELS[(ELS.index(day_el)+2)%5]==el else -w*0.6 if ELS[(ELS.index(day_el)+3)%5]==el else -w*0.3
-    strength="身旺" if score>0 else "身弱"
-    if strength=="身旺":
-        # 喜我生、我剋；忌生我、同我
-        fav=[ELS[(ELS.index(day_el)+1)%5],ELS[(ELS.index(day_el)+2)%5]]; avoid=[gen,day_el]
-    else:
-        # 喜生我、同我；忌我剋、我生、剋我（三個）
-        fav=[gen,day_el]
-        avoid=[ELS[(ELS.index(day_el)+2)%5],ELS[(ELS.index(day_el)+1)%5],
-               ELS[(ELS.index(day_el)+3)%5]]
+    day_el=STEM_EL[STEMS[pil[2][0]]]
+    _gj=_geju(pil)
+    strength="身弱" if _gj["level"] in ("極弱","弱") else "身旺"
+    fav=[_gj["yong"],_gj["xi"]]; avoid=list(_gj["ji"])
     yang=pil[0][0]%2==0
     forward=(yang and gender=="男") or (not yang and gender=="女")
     ms,mb=pil[1]; dayun=[]
@@ -163,9 +210,26 @@ def _derive(chars,gender,qy,qm,birth):
     next_month=_next_dt.month if _next_dt else None
     return dict(pillars=list(chars),strength=strength,fav=fav,avoid=avoid,luck=luck,
                 direction="順行" if forward else "逆行",dayun=dayun,
-                next_dayun=next_dayun,next_year=next_year,next_month=next_month)
+                next_dayun=next_dayun,next_year=next_year,next_month=next_month,geju=_gj)
 
 st.title("八字個人分析")
+# 點入年月日輸入格自動全選原有內容，打字即覆蓋
+try:
+    from streamlit_js import st_js as _sel_js
+    _sel_js("""
+    const doc = window.parent.document;
+    if (!doc.__personalSelectAll) {
+      doc.__personalSelectAll = true;
+      doc.addEventListener('focusin', function(e) {
+        if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'text') {
+          setTimeout(function(){ e.target.select(); }, 50);
+        }
+      });
+    }
+    return true;
+    """, key="js_select_all_personal")
+except Exception:
+    pass
 # view=input 顯示出生資料輸入；view=chart 只顯示四柱和功能選項
 if "view" not in st.session_state:
     st.session_state["view"]="input"
@@ -280,7 +344,12 @@ if _chart_ok and _view=="chart":
     else:
         _eff=_chart
     pillars=_eff["pillars"]; luck=_eff["luck"]
-    # 身強弱、喜用、忌神可人手修改：首次用程式計算值，之後跟 pills 選擇
+    # 身強弱、喜用、忌神可人手修改：首次用格局計分法計算值，之後跟 pills 選擇
+    # 四柱改變或舊版 session 殘留時，重置 pills 為格局法結果（忌神唔加土）
+    _sig="".join(pillars)
+    if st.session_state.get("m_sig")!=_sig:
+        st.session_state["m_sig"]=_sig
+        for _mk in ("m_strength","m_fav","m_avoid"): st.session_state.pop(_mk,None)
     if "m_strength" not in st.session_state: st.session_state["m_strength"]=_eff["strength"]
     if "m_fav" not in st.session_state: st.session_state["m_fav"]=list(_eff["fav"])
     if "m_avoid" not in st.session_state: st.session_state["m_avoid"]=list(_eff["avoid"])
@@ -290,12 +359,57 @@ if _chart_ok and _view=="chart":
     if "result" in st.session_state:
         st.session_state["result"].update(strength=strength,fav=list(fav),avoid=list(avoid))
     _labels=["年柱","月柱","日柱","時柱"]
+    _gj=_eff.get("geju") or {}
     with st.container(border=True):
-        _cols=st.columns([1,1,1,1,1])
-        _cols[0].caption("")
-        for _pos,_pi in enumerate((3,2,1,0)):
-            _cols[_pos+1].markdown(f"<div style='text-align:center;color:#6b7280'>{_labels[_pi]}</div>",
-                                   unsafe_allow_html=True)
+        _ds=STEMS.index(pillars[4])
+        _cells=""
+        for _pi in (3,2,1,0):
+            _stem,_branch=pillars[_pi*2],pillars[_pi*2+1]
+            if _stem in STEMS and _branch in BRANCHES:
+                _sg="日主" if _pi==2 else _TG_SHORT[_ten_god(_ds,STEMS.index(_stem))]
+                _bg=_TG_SHORT[_ten_god(_ds,STEMS.index(_HIDDEN[_branch][0]))]
+                _hid="<br>".join(f"{_h}·{_TG_SHORT[_ten_god(_ds,STEMS.index(_h))]}"
+                                  for _h in _HIDDEN[_branch])
+                _stem_html=(f"<div style='position:relative;line-height:42px'>"
+                            f"<span style='position:absolute;right:calc(50% + 22px);top:50%;transform:translateY(-50%);font-size:12px;color:#888;white-space:nowrap'>{_sg}</span>"
+                            f"<span style='font-size:30px;font-weight:700;color:{'#b91c1c' if _pi==2 else 'inherit'}'>{_stem}</span></div>")
+                _branch_html=(f"<div style='position:relative;line-height:42px'>"
+                              f"<span style='position:absolute;right:calc(50% + 22px);top:50%;transform:translateY(-50%);font-size:12px;color:#888;white-space:nowrap'>{_bg}</span>"
+                              f"<span style='font-size:30px;font-weight:700'>{_branch}</span></div>")
+                _hid_html=f"<div style='font-size:12px;color:#888;margin-top:4px;line-height:1.7'>{_hid}</div>"
+            else:
+                _stem_html="<div style='line-height:42px;font-size:20px;font-weight:700'>未知</div>"
+                _branch_html="<div style='line-height:42px;font-size:20px;font-weight:700'>未知</div>"
+                _hid_html="<div style='font-size:12px;color:#888;margin-top:4px;line-height:1.7'>&nbsp;</div>"
+            _cells+=(f"<div style='flex:1;text-align:center'>"
+                     f"<div style='font-size:12px;color:#888'>{_labels[_pi]}</div>"
+                     f"{_stem_html}{_branch_html}{_hid_html}</div>")
+        st.markdown(f"<div style='display:flex;flex-wrap:nowrap;gap:4px'>{_cells}</div>",
+                    unsafe_allow_html=True)
+        st.divider()
+        st.markdown(f"格局：**{_gj.get('pattern','')}**")
+        st.markdown(f"日主：**{pillars[4]}{STEM_EL[pillars[4]]}**　身強弱：**{_gj.get('level','')}**（印比 {_gj.get('ratio','')}%）")
+        st.markdown(f"用神：**{_gj.get('yong','')}**　喜神：**{_gj.get('xi','')}**　忌神：**{'、'.join(_gj.get('ji',[]))}**")
+        if _gj.get("note"):
+            st.caption(_gj["note"])
+        st.markdown(f"調候：{_gj.get('tiao','')}")
+        st.markdown(f"大運{_eff['direction']}，出生後 {_chart['qy']} 年 {_chart['qm']} 月起運，"
+                    f"現行大運{''.join(luck) if all(luck) else '未起運'}。")
+        if "未知" in pillars:
+            st.markdown("時辰未知，只用年月日分析，起運按中午12時約算，只供參考。")
+        st.divider()
+        st.caption("五行分數")
+        _scores=_gj.get("scores",{})
+        _mx=max(_scores.values()) if _scores else 1
+        for _e in ELS:
+            _v=_scores.get(_e,0)
+            st.markdown(
+                f"<div style='display:flex;align-items:center;gap:8px;margin:6px 0'>"
+                f"<span style='width:56px;white-space:nowrap'>{_e} {_v}</span>"
+                f"<span style='height:9px;width:{_v/_mx*72:.0f}%;background:{_EL_COLOR[_e]};border-radius:5px'></span></div>",
+                unsafe_allow_html=True)
+        # 人手改字：按下面按鈕選擇要修改的字
+        st.caption("修改八字（按字選擇）")
         for _row,_kind in enumerate(("天干","地支")):
             _cols=st.columns([1,1,1,1,1])
             _cols[0].markdown(f"<div style='text-align:center;color:#6b7280;padding-top:8px'>{_kind}</div>",
@@ -306,13 +420,6 @@ if _chart_ok and _view=="chart":
                                         use_container_width=True,
                                         type="primary" if _idx==4 else "secondary"):
                     st.session_state["editing_char"]=_idx
-        st.markdown(
-            f"日主{pillars[4]}{STEM_EL[pillars[4]]}，{strength}，"
-            f"喜用{'、'.join(fav)}，忌神{'、'.join(avoid)}。<br>"
-            f"大運{_eff['direction']}，出生後 {_chart['qy']} 年 {_chart['qm']} 月起運，"
-            f"現行大運{''.join(luck) if all(luck) else '未起運'}。"
-            + ("<br>時辰未知，只用年月日分析，起運按中午12時約算，只供參考。"
-               if "未知" in pillars else ""),unsafe_allow_html=True)
     st.caption("如需修正八字，可按四柱中的字直接修改，身強弱、喜用忌神和現行大運會按修改後的四柱重新計算。")
     with st.container(border=True):
         st.markdown("**身強弱及喜用忌神（可人手修改）**")
