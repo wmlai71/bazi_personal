@@ -421,15 +421,6 @@ if _chart_ok and _view=="chart":
                                         type="primary" if _idx==4 else "secondary"):
                     st.session_state["editing_char"]=_idx
     st.caption("如需修正八字，可按四柱中的字直接修改，身強弱、喜用忌神和現行大運會按修改後的四柱重新計算。")
-    with st.container(border=True):
-        st.markdown("**身強弱及喜用忌神（可人手修改）**")
-        st.pills("身強弱",["身旺","身弱"],key="m_strength")
-        st.pills("喜用五行",ELS,key="m_fav",selection_mode="multi")
-        st.pills("忌神五行",ELS,key="m_avoid",selection_mode="multi")
-        _ov=[_e for _e in fav if _e in avoid]
-        if _ov:
-            st.error("、".join(_ov)+"同時選為喜用和忌神，請修正。")
-        st.caption("修改後三項分析及留意月份會按修改後的值計算；返回主頁再按「排盤」，會回復程式計算值。")
     _editing=st.session_state.get("editing_char")
     if _editing is not None:
         _opts=list(STEMS) if _editing%2==0 else list(BRANCHES)
@@ -445,6 +436,15 @@ if _chart_ok and _view=="chart":
                 st.rerun()
         if st.button("取消修改",key="cancel_edit_char",use_container_width=True):
             st.session_state.pop("editing_char",None); st.rerun()
+    with st.container(border=True):
+        st.markdown("**身強弱及喜用忌神（可人手修改）**")
+        st.pills("身強弱",["身旺","身弱"],key="m_strength")
+        st.pills("喜用五行",ELS,key="m_fav",selection_mode="multi")
+        st.pills("忌神五行",ELS,key="m_avoid",selection_mode="multi")
+        _ov=[_e for _e in fav if _e in avoid]
+        if _ov:
+            st.error("、".join(_ov)+"同時選為喜用和忌神，請修正。")
+        st.caption("修改後三項分析及留意月份會按修改後的值計算；返回主頁再按「排盤」，會回復程式計算值。")
     _bad_pil=[_labels[q] for q in range(4)
               if pillars[q*2] in STEMS and pillars[q*2+1] in BRANCHES
               and STEMS.index(pillars[q*2])%2!=BRANCHES.index(pillars[q*2+1])%2]
